@@ -1,0 +1,344 @@
+---
+interface Props {
+  currentPath?: string;
+}
+
+const { currentPath = '/' } = Astro.props;
+
+const navItems = [
+  { label: 'होम', href: '/' },
+  { label: 'बीकानेर', href: '/category/bikaner' },
+  { label: 'राजस्थान', href: '/category/rajasthan' },
+  { label: 'राजनीति', href: '/category/bikaner-politics' },
+  { label: 'धर्म', href: '/category/bikaner-dharma' },
+  { label: 'व्यापार', href: '/category/bikaner-business' },
+  { label: 'खेल', href: '/category/bikaner-sports' },
+  { label: 'टेक & शिक्षा', href: '/category/science-tech' },
+];
+
+const todayHindi = new Date().toLocaleDateString('hi-IN', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'Asia/Kolkata',
+});
+---
+
+<header class="site-header">
+  <!-- Compact Utility Top Bar -->
+  <div class="utility-bar">
+    <div class="container utility-bar__inner">
+      <div class="utility-bar__meta">
+        <span>{todayHindi}</span>
+        <span class="sep">•</span>
+        <span class="location">बीकानेर, राजस्थान</span>
+      </div>
+      <div class="utility-bar__actions">
+        <a href="https://www.youtube.com/@SacchiBaat24x7" target="_blank" rel="noopener noreferrer">YouTube</a>
+        <span class="sep">|</span>
+        <a href="/rss.xml">RSS</a>
+        <span class="sep">|</span>
+        <a href="/about">हमारे बारे में</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bold Broadsheet Masthead -->
+  <div class="masthead">
+    <div class="container masthead__inner">
+      <button
+        type="button"
+        id="mobile-nav-toggle"
+        class="mobile-menu-btn"
+        aria-label="मेनू खोलें"
+        aria-expanded="false"
+      >
+        ☰
+      </button>
+      <a href="/" class="masthead__brand">
+        <span class="masthead__title">सच्ची बात</span>
+        <span class="masthead__tagline">सदा रहे सच के साथ • Sacchi Baat</span>
+      </a>
+      <a href="/category/bikaner" class="masthead__edition-btn">बीकानेर संस्करण</a>
+    </div>
+  </div>
+
+  <!-- Sticky Single-Row Desk Navigation -->
+  <nav class="desk-nav" aria-label="मुख्य समाचार विभाग">
+    <div class="container">
+      <ul class="desk-nav__list">
+        {navItems.map((item) => {
+          const isActive =
+            item.href === '/'
+              ? currentPath === '/'
+              : currentPath.startsWith(item.href);
+          return (
+            <li>
+              <a href={item.href} class:list={['desk-nav__link', { 'is-active': isActive }]}>
+                {item.label}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  </nav>
+
+  <!-- Mobile Drawer -->
+  <div id="mobile-drawer" class="mobile-drawer" aria-hidden="true">
+    <div class="mobile-drawer__panel">
+      <div class="mobile-drawer__head">
+        <strong>सच्ची बात — विभाग</strong>
+        <button type="button" id="mobile-nav-close" aria-label="मेनू बंद करें">✕</button>
+      </div>
+      <ul class="mobile-drawer__links">
+        {navItems.map((item) => (
+          <li><a href={item.href}>{item.label}</a></li>
+        ))}
+        <li><a href="/about">हमारे बारे में</a></li>
+        <li><a href="/contact">संपर्क करें</a></li>
+      </ul>
+    </div>
+  </div>
+</header>
+
+<script is:inline>
+  const toggleBtn = document.getElementById('mobile-nav-toggle');
+  const closeBtn = document.getElementById('mobile-nav-close');
+  const drawer = document.getElementById('mobile-drawer');
+  if (toggleBtn && closeBtn && drawer) {
+    toggleBtn.addEventListener('click', () => {
+      drawer.classList.add('is-open');
+      drawer.setAttribute('aria-hidden', 'false');
+      toggleBtn.setAttribute('aria-expanded', 'true');
+    });
+    closeBtn.addEventListener('click', () => {
+      drawer.classList.remove('is-open');
+      drawer.setAttribute('aria-hidden', 'true');
+      toggleBtn.setAttribute('aria-expanded', 'false');
+    });
+    drawer.addEventListener('click', (e) => {
+      if (e.target === drawer) {
+        drawer.classList.remove('is-open');
+        drawer.setAttribute('aria-hidden', 'true');
+        toggleBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+</script>
+
+<style>
+  .site-header {
+    background: var(--bg-surface);
+  }
+
+  .utility-bar {
+    background: var(--bg-subtle);
+    border-bottom: 1px solid var(--border-hairline);
+    font-size: 12px;
+    color: var(--ink-secondary);
+  }
+
+  .utility-bar__inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 34px;
+    gap: 12px;
+  }
+
+  .utility-bar__meta,
+  .utility-bar__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .utility-bar__meta .location {
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+
+  .sep {
+    color: var(--ink-muted);
+  }
+
+  .masthead {
+    border-bottom: 2px solid var(--border-strong);
+    padding: 16px 0;
+  }
+
+  .masthead__inner {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .mobile-menu-btn {
+    display: none;
+    justify-self: start;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-xs);
+    padding: 6px 10px;
+    font-size: 18px;
+    cursor: pointer;
+    color: var(--ink-primary);
+  }
+
+  .masthead__brand {
+    grid-column: 2;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .masthead__title {
+    font-family: var(--font-display);
+    font-size: 42px;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    color: var(--ink-primary);
+  }
+
+  .masthead__tagline {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent-crimson);
+    letter-spacing: 0.03em;
+    margin-top: 2px;
+  }
+
+  .masthead__edition-btn {
+    grid-column: 3;
+    justify-self: end;
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-paper);
+    padding: 6px 12px;
+    border-radius: var(--radius-xs);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .desk-nav {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .desk-nav__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .desk-nav__list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .desk-nav__link {
+    display: inline-block;
+    padding: 10px 14px;
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    border-bottom: 2px solid transparent;
+  }
+
+  .desk-nav__link.is-active,
+  .desk-nav__link:hover {
+    color: var(--accent-crimson);
+    border-bottom-color: var(--accent-crimson);
+  }
+
+  .mobile-drawer {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(22, 22, 24, 0.5);
+    z-index: 60;
+  }
+
+  .mobile-drawer.is-open {
+    display: block;
+  }
+
+  .mobile-drawer__panel {
+    width: 280px;
+    height: 100%;
+    background: var(--bg-surface);
+    padding: 16px;
+    border-right: 1px solid var(--border-hairline);
+  }
+
+  .mobile-drawer__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .mobile-drawer__head button {
+    background: none;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-xs);
+    padding: 4px 8px;
+    cursor: pointer;
+  }
+
+  .mobile-drawer__links {
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
+  }
+
+  .mobile-drawer__links li a {
+    display: block;
+    padding: 10px 4px;
+    border-bottom: 1px solid var(--border-hairline);
+    font-weight: 600;
+  }
+
+  @media (max-width: 767px) {
+    .utility-bar__actions {
+      display: none;
+    }
+    .masthead {
+      padding: 12px 0;
+    }
+    .masthead__inner {
+      grid-template-columns: auto 1fr;
+    }
+    .mobile-menu-btn {
+      display: inline-flex;
+    }
+    .masthead__brand {
+      grid-column: 2;
+      align-items: flex-start;
+      text-align: left;
+    }
+    .masthead__title {
+      font-size: 28px;
+    }
+    .masthead__edition-btn {
+      display: none;
+    }
+    .desk-nav__list {
+      justify-content: flex-start;
+    }
+  }
+</style>

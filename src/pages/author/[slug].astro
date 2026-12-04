@@ -1,0 +1,33 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getAllArticles, articleUrl, formatHindiDate } from '../../lib/newsData';
+
+const slug = decodeURIComponent(Astro.params.slug ?? '');
+const articles = (await getAllArticles()).filter((a) => a.author_slug === slug);
+const authorName = articles[0]?.author_name ?? slug;
+---
+
+<BaseLayout title={`${authorName} | सच्ची बात`}>
+  <section class="container" style="padding-top: 24px;">
+    <div class="section-header">
+      <h2>लेखक: {authorName}</h2>
+    </div>
+    {articles.length > 0 ? (
+      <div style="display: grid; gap: 12px;">
+        {articles.map((item) => (
+          <article style="background: #fff; border: 1px solid var(--border-hairline); padding: 14px 16px; border-radius: 2px;">
+            <span class="badge-desk badge-desk--outline">{item.desk_name_hi}</span>
+            <h3 style="margin: 6px 0 4px;"><a href={articleUrl(item)}>{item.title}</a></h3>
+            <time style="font-size: 12px; color: var(--ink-muted);" datetime={item.published_at}>
+              {formatHindiDate(item.published_at)}
+            </time>
+          </article>
+        ))}
+      </div>
+    ) : (
+      <p style="background: #fff; border: 1px solid var(--border-hairline); padding: 20px;">
+        इस लेखक के कोई लेख उपलब्ध नहीं हैं।
+      </p>
+    )}
+  </section>
+</BaseLayout>

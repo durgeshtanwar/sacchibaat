@@ -1,0 +1,129 @@
+---
+---
+<footer class="site-footer">
+  <div class="container footer-grid">
+    <div class="footer-col">
+      <div class="footer-brand">सच्ची बात</div>
+      <p class="footer-tagline">सदा रहे सच के साथ — बीकानेर और राजस्थान का विश्वसनीय हिंदी डिजिटल समाचार पोर्टल।</p>
+    </div>
+
+    <div class="footer-col">
+      <h3>समाचार विभाग</h3>
+      <ul>
+        <li><a href="/category/bikaner">बीकानेर</a></li>
+        <li><a href="/category/rajasthan">राजस्थान</a></li>
+        <li><a href="/category/bikaner-politics">राजनीति</a></li>
+        <li><a href="/category/bikaner-dharma">धर्म & संस्कृति</a></li>
+      </ul>
+    </div>
+
+    <div class="footer-col">
+      <h3>अन्य विभाग</h3>
+      <ul>
+        <li><a href="/category/bikaner-business">व्यापार & कृषि</a></li>
+        <li><a href="/category/bikaner-sports">खेल जगत</a></li>
+        <li><a href="/category/science-tech">टेक & शिक्षा</a></li>
+        <li><a href="/category/lifestyle">भारत & अन्य</a></li>
+      </ul>
+    </div>
+
+    <div class="footer-col">
+      <h3>संस्थान & संपर्क</h3>
+      <ul>
+        <li><a href="/about">हमारे बारे में</a></li>
+        <li><a href="/contact">संपर्क करें</a></li>
+        <li><a href="https://www.youtube.com/@SacchiBaat24x7" target="_blank" rel="noopener noreferrer">YouTube @SacchiBaat24x7</a></li>
+        <li><a href="/rss.xml">RSS फ़ीड</a></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="footer-bottom">
+    <div class="container footer-bottom__inner">
+      <span>© {new Date().getFullYear()} सच्ची बात (sacchibaat.in) • बीकानेर, राजस्थान</span>
+      <span>EmDash CMS + Astro पर संचालित</span>
+    </div>
+  </div>
+</footer>
+
+<style>
+  .site-footer {
+    background: var(--bg-charcoal);
+    color: #e4e1da;
+    margin-top: 48px;
+    padding-top: 40px;
+    border-top: 3px solid var(--accent-crimson);
+  }
+
+  .footer-grid {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr 1fr 1fr;
+    gap: 28px;
+    padding-bottom: 32px;
+  }
+
+  .footer-brand {
+    font-family: var(--font-display);
+    font-size: 28px;
+    font-weight: 800;
+    color: #ffffff;
+    margin-bottom: 8px;
+  }
+
+  .footer-tagline {
+    font-size: 14px;
+    line-height: 1.65;
+    color: #b8b5ad;
+    margin: 0;
+  }
+
+  .footer-col h3 {
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 700;
+    margin: 0 0 12px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid #2e2e33;
+  }
+
+  .footer-col ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .footer-col li {
+    margin-bottom: 8px;
+    font-size: 14px;
+  }
+
+  .footer-col a {
+    color: #d1cec7;
+  }
+
+  .footer-col a:hover {
+    color: #ffffff;
+    text-decoration: underline;
+  }
+
+  .footer-bottom {
+    border-top: 1px solid #2e2e33;
+    padding: 14px 0;
+    font-size: 12px;
+    color: #9b9890;
+  }
+
+  .footer-bottom__inner {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  @media (max-width: 767px) {
+    .footer-grid {
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+  }
+</style>

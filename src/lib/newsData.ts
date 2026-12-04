@@ -1,0 +1,241 @@
+import { getEmDashCollection } from 'emdash';
+import dryRunSeed from '../data/dry-run-seed.json';
+
+export interface Desk {
+  id: string;
+  name_hi: string;
+  name_en: string;
+  slug: string;
+  description: string;
+  sort_order: number;
+  legacy_wp_cat_ids: number[];
+}
+
+export interface Author {
+  id: string;
+  name: string;
+  slug: string;
+  bio: string;
+  avatar_url?: string;
+  legacy_wp_author_id: number;
+}
+
+export interface Article {
+  id: string;
+  title: string;
+  slug: string;
+  dek: string;
+  body_html: string;
+  published_at: string;
+  updated_at: string;
+  year: string;
+  month: string;
+  day: string;
+  legacy_wp_id: number;
+  legacy_permalink: string;
+  is_breaking: boolean;
+  is_featured: boolean;
+  desk_slug: string;
+  desk_name_hi: string;
+  tags: { name: string; slug: string }[];
+  author_name: string;
+  author_slug: string;
+  featured_image_url: string;
+  featured_image_alt: string;
+}
+
+export const CANONICAL_DESKS: Desk[] = [
+  {
+    id: 'desk-bikaner',
+    name_hi: 'बीकानेर',
+    name_en: 'Bikaner',
+    slug: 'bikaner',
+    description: 'बीकानेर शहर, नगर निगम, प्रशासन और स्थानीय जनजीवन की प्रमुख खबरें।',
+    sort_order: 1,
+    legacy_wp_cat_ids: [56, 1],
+  },
+  {
+    id: 'desk-rajasthan',
+    name_hi: 'राजस्थान',
+    name_en: 'Rajasthan',
+    slug: 'rajasthan',
+    description: 'राजस्थान प्रदेश, जयपुर, जोधपुर, उदयपुर, कोटा और क्षेत्रीय समाचार।',
+    sort_order: 2,
+    legacy_wp_cat_ids: [61, 73, 74, 75, 76, 590],
+  },
+  {
+    id: 'desk-politics',
+    name_hi: 'राजनीति',
+    name_en: 'Politics',
+    slug: 'bikaner-politics',
+    description: 'बीकानेर और राजस्थान की राजनीतिक हलचल, चुनाव और नीति-निर्णय।',
+    sort_order: 3,
+    legacy_wp_cat_ids: [57, 85, 190],
+  },
+  {
+    id: 'desk-dharma',
+    name_hi: 'धर्म',
+    name_en: 'Dharma & Culture',
+    slug: 'bikaner-dharma',
+    description: 'बीकानेर की धार्मिक परंपराएं, कथा महोत्सव, मंदिर और सांस्कृतिक आयोजन।',
+    sort_order: 4,
+    legacy_wp_cat_ids: [60],
+  },
+  {
+    id: 'desk-business',
+    name_hi: 'व्यापार',
+    name_en: 'Business & Agriculture',
+    slug: 'bikaner-business',
+    description: 'बीकानेर व्यापार जगत, निवेश, उद्योग और कृषि समाचार।',
+    sort_order: 5,
+    legacy_wp_cat_ids: [59, 83, 219],
+  },
+  {
+    id: 'desk-sports',
+    name_hi: 'खेल',
+    name_en: 'Sports',
+    slug: 'bikaner-sports',
+    description: 'बीकानेर खेल जगत, क्रिकेट, एथलेटिक्स और राज्य स्तरीय प्रतियोगिताएं।',
+    sort_order: 6,
+    legacy_wp_cat_ids: [58, 62, 68, 70, 71],
+  },
+  {
+    id: 'desk-tech-edu',
+    name_hi: 'टेक & शिक्षा',
+    name_en: 'Tech & Education',
+    slug: 'science-tech',
+    description: 'विज्ञान, तकनीक, डिजिटल नवाचार और शिक्षा जगत की खबरें।',
+    sort_order: 7,
+    legacy_wp_cat_ids: [64, 65, 209],
+  },
+  {
+    id: 'desk-lifestyle',
+    name_hi: 'भारत & अन्य',
+    name_en: 'National & Lifestyle',
+    slug: 'lifestyle',
+    description: 'राष्ट्रीय समाचार, अपराध, कहीसुनी और जनसरोकार के मुद्दे।',
+    sort_order: 8,
+    legacy_wp_cat_ids: [63, 110, 86],
+  },
+];
+
+export const LEGACY_CATEGORY_REDIRECTS: Record<string, string> = {
+  blog: '/category/bikaner',
+  sports: '/category/bikaner-sports',
+  cricket: '/category/bikaner-sports',
+  'asian-games': '/category/bikaner-sports',
+  athaletics: '/category/bikaner-sports',
+  'bikaner-religion': '/category/bikaner-dharma',
+  'bikaner-sports-world': '/category/bikaner-sports',
+  'bikaner-business-world': '/category/bikaner-business',
+  technology: '/category/science-tech',
+  'राजस्थान': '/category/rajasthan',
+  'जयपुर': '/category/rajasthan',
+  'जोधपुर': '/category/rajasthan',
+  'उदयपुर': '/category/rajasthan',
+  'कोटा': '/category/rajasthan',
+  'नहरबंदी': '/category/rajasthan',
+  'चुनाव-2023': '/category/bikaner-politics',
+  'राजनीति': '/category/bikaner-politics',
+  'टेक-न्यूज़': '/category/science-tech',
+  'शिक्षा': '/category/science-tech',
+  'निवेश': '/category/bikaner-business',
+  'कृषि': '/category/bikaner-business',
+  'भारत': '/category/lifestyle',
+  'क्राइम': '/category/lifestyle',
+  'कहीसुनी': '/category/lifestyle',
+};
+
+export async function getAllDesks(): Promise<Desk[]> {
+  try {
+    const { entries } = await getEmDashCollection('desks');
+    if (entries && entries.length > 0) {
+      return entries
+        .map((e: any) => ({
+          id: String(e.id),
+          name_hi: String(e.data.name_hi ?? e.data.name ?? ''),
+          name_en: String(e.data.name_en ?? ''),
+          slug: String(e.data.slug ?? ''),
+          description: String(e.data.description ?? ''),
+          sort_order: Number(e.data.sort_order ?? 99),
+          legacy_wp_cat_ids: Array.isArray(e.data.legacy_wp_cat_ids) ? e.data.legacy_wp_cat_ids : [],
+        }))
+        .sort((a: Desk, b: Desk) => a.sort_order - b.sort_order);
+    }
+  } catch {
+    // Fallback to canonical desks before D1 is seeded
+  }
+  return CANONICAL_DESKS;
+}
+
+export async function getAllArticles(): Promise<Article[]> {
+  try {
+    const { entries } = await getEmDashCollection('articles');
+    if (entries && entries.length > 0) {
+      return entries
+        .map((e: any) => {
+          const d = e.data ?? {};
+          const pub = String(d.published_at ?? '2026-12-03T00:00:00');
+          const [datePart] = pub.split('T');
+          const [year = '2026', month = '12', day = '03'] = datePart.split('-');
+          return {
+            id: String(e.id),
+            title: String(d.title ?? ''),
+            slug: String(d.slug ?? ''),
+            dek: String(d.dek ?? d.excerpt ?? ''),
+            body_html: String(d.body_html ?? ''),
+            published_at: pub,
+            updated_at: String(d.updated_at ?? pub),
+            year,
+            month,
+            day,
+            legacy_wp_id: Number(d.legacy_wp_id ?? 0),
+            legacy_permalink: String(d.legacy_permalink ?? ''),
+            is_breaking: Boolean(d.is_breaking),
+            is_featured: Boolean(d.is_featured),
+            desk_slug: String(d.desk_slug ?? 'bikaner'),
+            desk_name_hi: String(d.desk_name_hi ?? 'बीकानेर'),
+            tags: Array.isArray(d.tags) ? d.tags : [],
+            author_name: String(d.author_name ?? 'Mahesh Bhadani'),
+            author_slug: String(d.author_slug ?? 'mahesh'),
+            featured_image_url: String(d.featured_image_url ?? ''),
+            featured_image_alt: String(d.featured_image_alt ?? d.title ?? ''),
+          };
+        })
+        .sort((a: Article, b: Article) => b.published_at.localeCompare(a.published_at));
+    }
+  } catch {
+    // Fallback to dry-run WP seed snapshot before D1 is seeded
+  }
+
+  const seedArticles = ((dryRunSeed as any)?.articles ?? []) as Article[];
+  return [...seedArticles].sort((a, b) => b.published_at.localeCompare(a.published_at));
+}
+
+export async function getArticleByDateAndSlug(
+  year: string,
+  month: string,
+  day: string,
+  slug: string
+): Promise<Article | undefined> {
+  const all = await getAllArticles();
+  return all.find((a) => a.year === year && a.month === month && a.day === day && a.slug === slug);
+}
+
+export function formatHindiDate(iso: string): string {
+  try {
+    const d = new Date(iso);
+    return d.toLocaleDateString('hi-IN', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'Asia/Kolkata',
+    });
+  } catch {
+    return iso.slice(0, 10);
+  }
+}
+
+export function articleUrl(a: Pick<Article, 'year' | 'month' | 'day' | 'slug'>): string {
+  return `/${a.year}/${a.month}/${a.day}/${a.slug}/`;
+}

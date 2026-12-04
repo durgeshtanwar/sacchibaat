@@ -1,0 +1,136 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import {
+  getAllDesks,
+  getAllArticles,
+  LEGACY_CATEGORY_REDIRECTS,
+  articleUrl,
+  formatHindiDate,
+} from '../../lib/newsData';
+
+const rawSlug = Astro.params.slug ?? '';
+const decodedSlug = decodeURIComponent(rawSlug);
+
+if (LEGACY_CATEGORY_REDIRECTS[decodedSlug]) {
+  return Astro.redirect(LEGACY_CATEGORY_REDIRECTS[decodedSlug], 301);
+}
+
+const desks = await getAllDesks();
+const desk = desks.find((d) => d.slug === decodedSlug);
+
+if (!desk) {
+  return new Response('विभाग नहीं मिला (Desk Not Found)', { status: 404 });
+}
+
+const articles = (await getAllArticles()).filter((a) => a.desk_slug === desk.slug);
+---
+
+<BaseLayout title={`${desk.name_hi} समाचार | सच्ची बात`} description={desk.description}>
+  <section class="container archive-wrap">
+    <header class="archive-header">
+      <span class="badge-desk">समाचार विभाग</span>
+      <h1>{desk.name_hi}</h1>
+      <p>{desk.description}</p>
+    </header>
+
+    {articles.length > 0 ? (
+      <div class="archive-grid">
+        {articles.map((item) => (
+          <article class="archive-card">
+            {item.featured_image_url && (
+              <a href={articleUrl(item)} class="archive-card__img">
+                <img src={item.featured_image_url} alt={item.featured_image_alt} loading="lazy" />
+              </a>
+            )}
+            <div class="archive-card__body">
+              <h2><a href={articleUrl(item)}>{item.title}</a></h2>
+              {item.dek && <p>{item.dek}</p>}
+              <time datetime={item.published_at}>
+                {item.author_name} • {formatHindiDate(item.published_at)}
+              </time>
+            </div>
+          </article>
+        ))}
+      </div>
+    ) : (
+      <p class="empty-msg">इस विभाग में अभी कोई लेख उपलब्ध नहीं है।</p>
+    )}
+  </section>
+</BaseLayout>
+
+<style>
+  .archive-wrap {
+    padding-top: 24px;
+  }
+  .archive-header {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-top: 3px solid var(--accent-crimson);
+    padding: 20px 24px;
+    margin-bottom: 24px;
+  }
+  .archive-header h1 {
+    font-size: 30px;
+    margin: 8px 0 4px;
+  }
+  .archive-header p {
+    margin: 0;
+    color: var(--ink-secondary);
+  }
+  .archive-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+  }
+  .archive-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-xs);
+    overflow: hidden;
+  }
+  .archive-card__img {
+    display: block;
+    aspect-ratio: 16 / 9;
+    background: var(--bg-subtle);
+  }
+  .archive-card__img img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .archive-card__body {
+    padding: 14px 16px;
+  }
+  .archive-card__body h2 {
+    font-size: 18px;
+    margin-bottom: 6px;
+  }
+  .archive-card__body p {
+    font-size: 14px;
+    color: var(--ink-secondary);
+    margin: 0 0 8px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .archive-card__body time {
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+  .empty-msg {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    padding: 24px;
+  }
+  @media (max-width: 900px) {
+    .archive-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  @media (max-width: 639px) {
+    .archive-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

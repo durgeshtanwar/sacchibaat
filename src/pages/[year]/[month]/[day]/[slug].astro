@@ -1,0 +1,446 @@
+---
+import BaseLayout from '../../../../layouts/BaseLayout.astro';
+import {
+  getAllArticles,
+  getArticleByDateAndSlug,
+  articleUrl,
+  formatHindiDate,
+} from '../../../../lib/newsData';
+
+const { year = '', month = '', day = '', slug = '' } = Astro.params;
+const article = await getArticleByDateAndSlug(year, month, day, slug);
+
+if (!article) {
+  return new Response('लेख नहीं मिला (Article Not Found)', { status: 404 });
+}
+
+const all = await getAllArticles();
+const related = all
+  .filter((a) => a.id !== article.id && a.desk_slug === article.desk_slug)
+  .slice(0, 3);
+const latestRail = all.filter((a) => a.id !== article.id).slice(0, 5);
+const topFive = all.slice(0, 5);
+
+const canonicalUrl = `https://sacchibaat.in${articleUrl(article)}`;
+const waShareUrl = `https://wa.me/?text=${encodeURIComponent(article.title + ' ' + canonicalUrl)}`;
+const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(article.title)}&url=${encodeURIComponent(canonicalUrl)}`;
+---
+
+<BaseLayout
+  title={`${article.title} | सच्ची बात`}
+  description={article.dek || article.title}
+  currentPath={`/category/${article.desk_slug}`}
+  ogImage={article.featured_image_url}
+>
+  <div class="container article-layout">
+    <!-- Main Reading Column (8 cols, max 720px prose) -->
+    <article class="article-main">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="/">होम</a>
+        <span>›</span>
+        <a href={`/category/${article.desk_slug}`}>{article.desk_name_hi}</a>
+      </nav>
+
+      <a href={`/category/${article.desk_slug}`} class="badge-desk">{article.desk_name_hi}</a>
+
+      <h1 class="article-title">{article.title}</h1>
+
+      {article.dek && <p class="article-dek">{article.dek}</p>}
+
+      <div class="article-byline-bar">
+        <div class="byline-meta">
+          <a href={`/author/${article.author_slug}`} class="byline-author">{article.author_name}</a>
+          <span>•</span>
+          <time datetime={article.published_at}>{formatHindiDate(article.published_at)}</time>
+          <span>•</span>
+          <span>बीकानेर</span>
+        </div>
+        <div class="share-actions">
+          <a href={waShareUrl} target="_blank" rel="noopener noreferrer" class="share-btn">WhatsApp</a>
+          <a href={xShareUrl} target="_blank" rel="noopener noreferrer" class="share-btn">X</a>
+          <button type="button" class="share-btn" id="copy-link-btn" data-url={canonicalUrl}>लिंक कॉपी</button>
+        </div>
+      </div>
+
+      {article.featured_image_url && (
+        <figure class="article-hero-img">
+          <img src={article.featured_image_url} alt={article.featured_image_alt} />
+        </figure>
+      )}
+
+      <div class="article-prose" set:html={article.body_html} />
+
+      {article.tags.length > 0 && (
+        <div class="article-tags">
+          <span class="tags-label">विषय:</span>
+          {article.tags.map((tag) => (
+            <a href={`/tag/${tag.slug}`} class="tag-chip">{tag.name}</a>
+          ))}
+        </div>
+      )}
+
+      {related.length > 0 && (
+        <section class="related-section">
+          <div class="section-header">
+            <h2>संबंधित खबरें</h2>
+          </div>
+          <div class="related-grid">
+            {related.map((item) => (
+              <article class="related-card">
+                {item.featured_image_url && (
+                  <a href={articleUrl(item)} class="related-card__img">
+                    <img src={item.featured_image_url} alt={item.featured_image_alt} loading="lazy" />
+                  </a>
+                )}
+                <h3><a href={articleUrl(item)}>{item.title}</a></h3>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+    </article>
+
+    <!-- Article Right Rail (4 cols) -->
+    <aside class="article-rail">
+      <div class="rail-box">
+        <div class="rail-heading">
+          <h2>ताज़ा खबरें</h2>
+        </div>
+        <ul class="mini-feed">
+          {latestRail.map((item) => (
+            <li>
+              <a href={articleUrl(item)}>{item.title}</a>
+              <time datetime={item.published_at}>{formatHindiDate(item.published_at)}</time>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div class="ad-slot ad-slot--300x250" aria-label="विज्ञापन स्थान">
+        <span class="ad-slot__label">विज्ञापन</span>
+        <strong>300 × 250</strong>
+        <span style="font-size: 12px;">आर्टिकल साइडबार विज्ञापन</span>
+      </div>
+
+      <div class="rail-box">
+        <div class="rail-heading">
+          <h2>प्रमुख खबरें</h2>
+        </div>
+        <ol class="top5-mini">
+          {topFive.map((item, idx) => (
+            <li>
+              <span class="num">{String(idx + 1).padStart(2, '0')}</span>
+              <a href={articleUrl(item)}>{item.title}</a>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </aside>
+  </div>
+</BaseLayout>
+
+<script is:inline>
+  const copyBtn = document.getElementById('copy-link-btn');
+  if (copyBtn) {
+    copyBtn.addEventListener('click', async () => {
+      const url = copyBtn.getAttribute('data-url') || window.location.href;
+      try {
+        await navigator.clipboard.writeText(url);
+        copyBtn.textContent = 'कॉपी हुआ ✓';
+        setTimeout(() => (copyBtn.textContent = 'लिंक कॉपी'), 2000);
+      } catch {
+        copyBtn.textContent = url;
+      }
+    });
+  }
+</script>
+
+<style>
+  .article-layout {
+    display: grid;
+    grid-template-columns: 8fr 4fr;
+    gap: 28px;
+    padding-top: 24px;
+    align-items: start;
+  }
+
+  .article-main {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-xs);
+    padding: 28px 32px;
+  }
+
+  .breadcrumb {
+    display: flex;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--ink-muted);
+    margin-bottom: 14px;
+  }
+
+  .article-title {
+    font-size: 36px;
+    font-weight: 800;
+    line-height: 1.45;
+    margin: 12px 0 10px;
+    max-width: 720px;
+  }
+
+  .article-dek {
+    font-size: 18px;
+    line-height: 1.65;
+    color: var(--ink-secondary);
+    margin: 0 0 18px;
+    max-width: 720px;
+  }
+
+  .article-byline-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 0;
+    border-top: 1px solid var(--border-hairline);
+    border-bottom: 1px solid var(--border-hairline);
+    margin-bottom: 20px;
+  }
+
+  .byline-meta {
+    display: flex;
+    gap: 8px;
+    font-size: 14px;
+    color: var(--ink-secondary);
+  }
+
+  .byline-author {
+    font-weight: 700;
+    color: var(--ink-primary);
+  }
+
+  .share-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .share-btn {
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-paper);
+    color: var(--ink-primary);
+    padding: 5px 10px;
+    border-radius: var(--radius-xs);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: var(--font-body);
+  }
+
+  .share-btn:hover {
+    border-color: var(--accent-crimson);
+    color: var(--accent-crimson);
+  }
+
+  .article-hero-img {
+    margin: 0 0 24px;
+    aspect-ratio: 16 / 9;
+    background: var(--bg-subtle);
+    border-radius: var(--radius-xs);
+    overflow: hidden;
+  }
+
+  .article-hero-img img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .article-prose {
+    max-width: 720px;
+    font-size: 18px;
+    line-height: 1.75;
+    color: var(--ink-primary);
+  }
+
+  .article-prose :global(p) {
+    margin: 0 0 1.25em;
+  }
+
+  .article-prose :global(blockquote) {
+    margin: 20px 0;
+    padding: 12px 18px;
+    border-left: 3px solid var(--accent-crimson);
+    background: var(--bg-paper);
+    font-weight: 500;
+  }
+
+  .article-prose :global(img) {
+    margin: 20px 0;
+    border-radius: var(--radius-xs);
+  }
+
+  .article-tags {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 28px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border-hairline);
+  }
+
+  .tags-label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-secondary);
+  }
+
+  .tag-chip {
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-paper);
+    padding: 3px 10px;
+    border-radius: var(--radius-xs);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .related-section {
+    margin-top: 32px;
+  }
+
+  .related-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+
+  .related-card__img {
+    display: block;
+    aspect-ratio: 16 / 9;
+    background: var(--bg-subtle);
+    border-radius: var(--radius-xs);
+    overflow: hidden;
+    margin-bottom: 8px;
+  }
+
+  .related-card__img img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .related-card h3 {
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.45;
+  }
+
+  .article-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    position: sticky;
+    top: 56px;
+  }
+
+  .rail-box {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-xs);
+    padding: 16px;
+  }
+
+  .rail-heading {
+    border-bottom: 2px solid var(--border-strong);
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+  }
+
+  .rail-heading h2 {
+    font-size: 18px;
+    font-weight: 800;
+  }
+
+  .mini-feed {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .mini-feed li {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .mini-feed li:last-child {
+    border-bottom: none;
+  }
+
+  .mini-feed a {
+    display: block;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.45;
+    margin-bottom: 4px;
+  }
+
+  .mini-feed time {
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+
+  .top5-mini {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .top5-mini li {
+    display: grid;
+    grid-template-columns: 26px 1fr;
+    gap: 10px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .top5-mini li:last-child {
+    border-bottom: none;
+  }
+
+  .top5-mini .num {
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--accent-crimson);
+  }
+
+  .top5-mini a {
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.45;
+  }
+
+  @media (max-width: 1023px) {
+    .article-layout {
+      grid-template-columns: 1fr;
+    }
+    .article-rail {
+      position: static;
+    }
+  }
+
+  @media (max-width: 639px) {
+    .article-main {
+      padding: 18px 16px;
+    }
+    .article-title {
+      font-size: 26px;
+    }
+    .article-prose {
+      font-size: 17px;
+    }
+    .related-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

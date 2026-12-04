@@ -1,0 +1,23 @@
+{
+  "name": "sacchi-baat-site",
+  "version": "1.0.0",
+  "description": "Sacchi Baat (सच्ची बात) — Bikaner & Rajasthan Hindi Digital Newspaper on Astro + EmDash + Cloudflare Workers",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "astro": "astro",
+    "import:dry-run": "node scripts/import-wp-dry-run.mjs"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "^14.4.9",
+    "@astrojs/react": "^7.1.9",
+    "@emdash-cms/cloudflare": "^1.6.0",
+    "astro": "^7.4.13",
+    "emdash": "^1.6.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "wrangler": "^4.168.0"
+  }
+}
