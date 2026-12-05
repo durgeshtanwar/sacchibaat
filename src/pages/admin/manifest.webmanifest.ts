@@ -32,7 +32,7 @@ export const GET: APIRoute = async ({ request }) => {
     name: `${siteName} — Tectrom CMS`,
     short_name: `${shortName} CMS`,
     start_url: '/admin',
-    scope: '/admin',
+    scope: '/',
     display: 'standalone',
     theme_color: brandColor,
     background_color: '#141413',
