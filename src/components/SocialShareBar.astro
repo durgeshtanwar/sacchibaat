@@ -16,12 +16,22 @@ const tgUrl = `https://t.me/share/url?url=${encUrl}&text=${encTitle}`;
 ---
 
 <div class:list={['share-bar', { 'share-bar--compact': compact }]} aria-label="लेख साझा करें">
-  {!compact && <span class="share-bar__label">खबर साझा करें:</span>}
-  <a href={waUrl} target="_blank" rel="noopener noreferrer" class="share-btn share-btn--wa">WhatsApp</a>
-  <a href={fbUrl} target="_blank" rel="noopener noreferrer" class="share-btn share-btn--fb">Facebook</a>
-  <a href={xUrl} target="_blank" rel="noopener noreferrer" class="share-btn">X</a>
-  <a href={tgUrl} target="_blank" rel="noopener noreferrer" class="share-btn share-btn--tg">Telegram</a>
-  <button type="button" class="share-btn copy-link-btn" data-url={url}>लिंक कॉपी</button>
+  {!compact && <span class="share-bar__label">साझा करें:</span>}
+  <a href={waUrl} target="_blank" rel="noopener noreferrer" class="share-icon share-icon--wa" title="WhatsApp पर साझा करें" aria-label="WhatsApp">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.5 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1.1.1-1.8-.1a16.5 16.5 0 0 1-5.8-3.7A6.6 6.6 0 0 1 6.7 10c0-1.1.6-1.7.8-1.9.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.4l.7 1.8c.1.2.1.4 0 .6l-.4.5c-.2.2-.3.3-.1.6.2.3.8 1.3 1.8 2.1 1.2 1 2.2 1.3 2.5 1.5.3.1.5.1.7-.1l.6-.7c.2-.2.4-.2.6-.1l1.7.8c.2.1.4.2.5.4.1.2.1.8-.2 1.5Z"/></svg>
+  </a>
+  <a href={fbUrl} target="_blank" rel="noopener noreferrer" class="share-icon share-icon--fb" title="Facebook पर साझा करें" aria-label="Facebook">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M13.5 22v-8h2.7l.4-3h-3.1V9.1c0-.9.3-1.5 1.5-1.5h1.7V4.9c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.5-4 4.1V11H7.6v3h2.7v8h3.2Z"/></svg>
+  </a>
+  <a href={xUrl} target="_blank" rel="noopener noreferrer" class="share-icon share-icon--x" title="X पर साझा करें" aria-label="X">
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M18.2 2.25h3.3l-7.2 8.23L22.8 21.75h-6.6l-5.2-6.8-5.9 6.8H1.8l7.7-8.8L1.3 2.25h6.8l4.7 6.2 5.4-6.2Zm-1.2 17.5h1.8L7.1 4.1H5.1l11.9 15.65Z"/></svg>
+  </a>
+  <a href={tgUrl} target="_blank" rel="noopener noreferrer" class="share-icon share-icon--tg" title="Telegram पर साझा करें" aria-label="Telegram">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M21.9 3.6 2.5 11.1c-1.3.5-1.3 1.3-.2 1.6l5 1.6 11.5-7.3c.5-.3 1-.1.6.2l-9.3 8.4-.4 5.2c.5 0 .7-.2 1-.5l2.4-2.3 5 3.7c.9.5 1.6.2 1.8-.9l3.3-15.6c.3-1.4-.5-2-1.3-1.6Z"/></svg>
+  </a>
+  <button type="button" class="share-icon copy-link-btn" data-url={url} title="लिंक कॉपी करें" aria-label="लिंक कॉपी करें">
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+  </button>
 </div>
 
 <script is:inline>
@@ -33,10 +43,14 @@ const tgUrl = `https://t.me/share/url?url=${encUrl}&text=${encTitle}`;
       const u = btn.getAttribute('data-url') || window.location.href;
       try {
         await navigator.clipboard.writeText(u);
-        btn.textContent = 'कॉपी हुआ ✓';
-        setTimeout(() => (btn.textContent = 'लिंक कॉपी'), 2000);
+        btn.classList.add('is-copied');
+        btn.title = 'कॉपी हुआ ✓';
+        setTimeout(() => {
+          btn.classList.remove('is-copied');
+          btn.title = 'लिंक कॉपी करें';
+        }, 2000);
       } catch {
-        btn.textContent = u;
+        // ignore
       }
     });
   }
@@ -65,42 +79,40 @@ const tgUrl = `https://t.me/share/url?url=${encUrl}&text=${encTitle}`;
     margin-right: 4px;
   }
 
-  .share-btn {
+  .share-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
     border: 1px solid var(--border-hairline);
     background: var(--bg-surface);
     color: var(--ink-primary);
-    padding: 5px 10px;
     border-radius: var(--radius-xs);
-    font-size: 12px;
-    font-weight: 600;
     cursor: pointer;
-    font-family: var(--font-body);
+    padding: 0;
   }
 
-  .share-btn:hover {
+  .share-icon:hover {
     border-color: var(--accent-crimson);
     color: var(--accent-crimson);
   }
 
-  .share-btn--wa {
+  .share-icon--wa { background: #15803d; border-color: #15803d; color: #ffffff; }
+  .share-icon--wa:hover { background: #166534; border-color: #166534; color: #ffffff; }
+
+  .share-icon--fb { background: #1d4ed8; border-color: #1d4ed8; color: #ffffff; }
+  .share-icon--fb:hover { background: #1e40af; border-color: #1e40af; color: #ffffff; }
+
+  .share-icon--tg { background: #0284c7; border-color: #0284c7; color: #ffffff; }
+  .share-icon--tg:hover { background: #0369a1; border-color: #0369a1; color: #ffffff; }
+
+  .share-icon--x { background: #161618; border-color: #161618; color: #ffffff; }
+  .share-icon--x:hover { background: #000000; color: #ffffff; }
+
+  .share-icon.is-copied {
     background: #15803d;
     border-color: #15803d;
-    color: #ffffff;
-  }
-
-  .share-btn--wa:hover {
-    background: #166534;
-    color: #ffffff;
-  }
-
-  .share-btn--fb {
-    background: #1d4ed8;
-    border-color: #1d4ed8;
-    color: #ffffff;
-  }
-
-  .share-btn--fb:hover {
-    background: #1e40af;
     color: #ffffff;
   }
 </style>
