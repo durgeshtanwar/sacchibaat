@@ -145,6 +145,82 @@ function getD1(): any {
   }
 }
 
+function escapeHtml(str = ''): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function portableTextToHtml(blocks: any[]): string {
+  const out: string[] = [];
+  let inList = false;
+
+  const closeList = () => {
+    if (inList) {
+      out.push('</ul>');
+      inList = false;
+    }
+  };
+
+  for (const b of blocks) {
+    if (!b || typeof b !== 'object') continue;
+
+    if (b._type === 'image') {
+      closeList();
+      const url = b.asset?.url || b.asset?.src || (b.asset?._ref ? `/_emdash/api/media/file/${b.asset._ref}` : '');
+      if (url) {
+        out.push(`<p><img src="${escapeHtml(String(url))}" alt="${escapeHtml(String(b.alt || ''))}" loading="lazy" /></p>`);
+      }
+      continue;
+    }
+
+    if (b._type === 'block') {
+      const markDefs = Array.isArray(b.markDefs) ? b.markDefs : [];
+      const children = Array.isArray(b.children) ? b.children : [];
+      const inner = children
+        .map((c: any) => {
+          let txt = escapeHtml(String(c?.text ?? '')).replace(/\n/g, '<br />');
+          const marks: string[] = Array.isArray(c?.marks) ? c.marks : [];
+          for (const mk of marks) {
+            if (mk === 'strong') txt = `<strong>${txt}</strong>`;
+            else if (mk === 'em') txt = `<em>${txt}</em>`;
+            else if (mk === 'code') txt = `<code>${txt}</code>`;
+            else if (mk === 'strike-through') txt = `<del>${txt}</del>`;
+            else {
+              const def = markDefs.find((d: any) => d?._key === mk);
+              if (def?._type === 'link' && def?.href) {
+                txt = `<a href="${escapeHtml(String(def.href))}" target="_blank" rel="noopener noreferrer">${txt}</a>`;
+              }
+            }
+          }
+          return txt;
+        })
+        .join('');
+
+      if (b.listItem) {
+        if (!inList) {
+          out.push('<ul>');
+          inList = true;
+        }
+        out.push(`<li>${inner}</li>`);
+        continue;
+      }
+
+      closeList();
+      const style = String(b.style || 'normal');
+      if (style === 'h1' || style === 'h2') out.push(`<h2>${inner}</h2>`);
+      else if (style === 'h3' || style === 'h4') out.push(`<h3>${inner}</h3>`);
+      else if (style === 'blockquote') out.push(`<blockquote>${inner}</blockquote>`);
+      else if (inner.trim()) out.push(`<p>${inner}</p>`);
+    }
+  }
+
+  closeList();
+  return out.join('\n');
+}
+
 function mapD1RowToArticle(row: any, index: number, tags: { name: string; slug: string }[]): Article {
   const pub = String(row.published_at ?? '2026-12-03T00:00:00');
   const [datePart] = pub.split('T');
@@ -154,9 +230,13 @@ function mapD1RowToArticle(row: any, index: number, tags: { name: string; slug: 
   let legacyPermalink = '';
   try {
     const parsed = typeof row.content === 'string' ? JSON.parse(row.content) : row.content;
-    bodyHtml = String(parsed?.html ?? '');
-    legacyWpId = Number(parsed?.legacy_wp_id ?? 0);
-    legacyPermalink = String(parsed?.legacy_permalink ?? '');
+    if (Array.isArray(parsed)) {
+      bodyHtml = portableTextToHtml(parsed);
+    } else {
+      bodyHtml = String(parsed?.html ?? '');
+      legacyWpId = Number(parsed?.legacy_wp_id ?? 0);
+      legacyPermalink = String(parsed?.legacy_permalink ?? '');
+    }
   } catch {
     bodyHtml = String(row.content ?? '');
   }
