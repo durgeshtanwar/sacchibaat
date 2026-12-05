@@ -1,0 +1,69 @@
+---
+import { getSocialLinks } from '../lib/socialLinks';
+
+interface Props {
+  label?: string;
+  fallbackUrl?: string;
+}
+
+const {
+  label = 'WhatsApp से जुड़ें',
+  fallbackUrl = 'https://wa.me/?text=%E0%A4%B8%E0%A4%9A%E0%A5%8D%E0%A4%9A%E0%A5%80%20%E0%A4%AC%E0%A4%BE%E0%A4%A4%20%E0%A4%B8%E0%A5%87%20%E0%A4%9C%E0%A5%81%E0%A4%A1%E0%A4%BC%E0%A5%87%E0%A4%82',
+} = Astro.props;
+
+const links = await getSocialLinks();
+const waItem = links.find((l) => l.platform === 'whatsapp' && l.url);
+const href = waItem?.url || fallbackUrl;
+const text = waItem?.label || label;
+---
+
+<a
+  href={href}
+  target="_blank"
+  rel="noopener noreferrer"
+  class="floating-wa-btn"
+  aria-label={text}
+  title={text}
+>
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+    <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.5 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1.1.1-1.8-.1a16.5 16.5 0 0 1-5.8-3.7A6.6 6.6 0 0 1 6.7 10c0-1.1.6-1.7.8-1.9.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.4l.7 1.8c.1.2.1.4 0 .6l-.4.5c-.2.2-.3.3-.1.6.2.3.8 1.3 1.8 2.1 1.2 1 2.2 1.3 2.5 1.5.3.1.5.1.7-.1l.6-.7c.2-.2.4-.2.6-.1l1.7.8c.2.1.4.2.5.4.1.2.1.8-.2 1.5Z"/>
+  </svg>
+  <span class="floating-wa-btn__label">{text}</span>
+</a>
+
+<style>
+  .floating-wa-btn {
+    position: fixed;
+    left: 18px;
+    bottom: 18px;
+    z-index: 90;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-radius: 999px;
+    background: #16a34a;
+    color: #ffffff;
+    font-size: 0.9rem;
+    font-weight: 700;
+    text-decoration: none;
+    box-shadow: 0 8px 24px rgba(22, 163, 74, 0.35);
+    transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .floating-wa-btn:hover {
+    background: #15803d;
+    color: #ffffff;
+    transform: translateY(-2px);
+    box-shadow: 0 10px 28px rgba(21, 128, 61, 0.42);
+  }
+
+  @media (max-width: 640px) {
+    .floating-wa-btn {
+      left: 12px;
+      bottom: 12px;
+      padding: 11px 14px;
+      font-size: 0.84rem;
+    }
+  }
+</style>
