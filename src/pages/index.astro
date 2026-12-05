@@ -32,13 +32,21 @@ const businessArticles = articles.filter((a) => a.desk_slug === 'bikaner-busines
   <section class="ticker-strip" aria-label="ब्रेकिंग न्यूज़">
     <div class="container ticker-strip__inner">
       <span class="ticker-badge">ब्रेकिंग न्यूज़</span>
-      <div class="ticker-items">
-        {tickerItems.map((item, idx) => (
-          <>
-            {idx > 0 && <span class="ticker-sep">•</span>}
-            <a href={articleUrl(item)} class="ticker-link">{item.title}</a>
-          </>
-        ))}
+      <div class="ticker-marquee">
+        <div class="ticker-track">
+          {tickerItems.map((item) => (
+            <>
+              <span class="ticker-sep" aria-hidden="true">•</span>
+              <a href={articleUrl(item)} class="ticker-link">{item.title}</a>
+            </>
+          ))}
+          {tickerItems.map((item) => (
+            <>
+              <span class="ticker-sep" aria-hidden="true">•</span>
+              <a href={articleUrl(item)} class="ticker-link" aria-hidden="true" tabindex="-1">{item.title}</a>
+            </>
+          ))}
+        </div>
       </div>
     </div>
   </section>
@@ -304,19 +312,42 @@ const businessArticles = articles.filter((a) => a.desk_slug === 'bikaner-busines
     border-radius: var(--radius-xs);
   }
 
-  .ticker-items {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    overflow-x: auto;
-    white-space: nowrap;
-    scrollbar-width: none;
-    font-size: 14px;
-    font-weight: 500;
+  .ticker-marquee {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
   }
 
-  .ticker-items::-webkit-scrollbar {
-    display: none;
+  .ticker-track {
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
+    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 500;
+    width: max-content;
+    animation: ticker-marquee 38s linear infinite;
+  }
+
+  .ticker-marquee:hover .ticker-track,
+  .ticker-marquee:focus-within .ticker-track {
+    animation-play-state: paused;
+  }
+
+  .ticker-link:hover {
+    color: var(--accent-crimson);
+  }
+
+  @keyframes ticker-marquee {
+    0% { transform: translateX(0); }
+    100% { transform: translateX(-50%); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ticker-marquee { overflow-x: auto; scrollbar-width: none; }
+    .ticker-track { animation: none; }
   }
 
   .ticker-sep {
