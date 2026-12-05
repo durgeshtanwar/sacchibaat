@@ -357,6 +357,20 @@
     window.fetch = function (input, init) {
       var url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
       var method = (init && init.method) || (input && typeof input !== 'string' && input.method) || 'GET';
+      try {
+        var reqPath = new URL(String(url || ''), location.origin).pathname;
+        if (reqPath === '/_emdash/api/auth/logout' && String(method).toUpperCase() === 'POST') {
+          var args = arguments;
+          return origFetch('/api/auth/sign-out', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: '{}'
+          }).catch(function () {}).then(function () {
+            return origFetch.apply(window, args);
+          });
+        }
+      } catch (e) {}
       if (init && init.body instanceof FormData && isMediaUploadRequest(url, method)) {
         return rewriteMediaFormData(init.body).then(function (nextBody) {
           var nextInit = Object.assign({}, init, { body: nextBody });

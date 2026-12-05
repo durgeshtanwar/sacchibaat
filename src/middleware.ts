@@ -8,6 +8,33 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return context.redirect('/_emdash/admin', 302);
   }
 
+  if (pathname === '/_emdash/api/auth/logout') {
+    let signOutCookies: string[] = [];
+    try {
+      const auth = getBetterAuth(origin);
+      const signOutRes = await auth.api.signOut({
+        headers: context.request.headers,
+        asResponse: true,
+      });
+      signOutCookies = signOutRes.headers.getSetCookie?.() ?? [];
+    } catch {
+      // ignore
+    }
+    const response = await next();
+    if (signOutCookies.length > 0) {
+      const headers = new Headers(response.headers);
+      for (const cookie of signOutCookies) {
+        headers.append('set-cookie', cookie);
+      }
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      });
+    }
+    return response;
+  }
+
   if (pathname.startsWith('/_emdash/admin') || pathname.startsWith('/newsroom')) {
     try {
       const auth = getBetterAuth(origin);
