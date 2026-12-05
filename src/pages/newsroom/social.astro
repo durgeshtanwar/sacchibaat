@@ -1,0 +1,169 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { env } from 'cloudflare:workers';
+
+let links: any[] = [];
+try {
+  const res = await (env as any).DB.prepare(
+    `SELECT id, platform, label, url, show_header, show_footer, is_active, sort_order
+     FROM social_links ORDER BY sort_order ASC, created_at ASC`
+  ).all();
+  links = res?.results ?? [];
+} catch {
+  links = [];
+}
+
+const PLATFORMS = [
+  { value: 'youtube', label: 'YouTube' },
+  { value: 'facebook', label: 'Facebook' },
+  { value: 'instagram', label: 'Instagram' },
+  { value: 'x', label: 'X (Twitter)' },
+  { value: 'whatsapp', label: 'WhatsApp Channel' },
+  { value: 'telegram', label: 'Telegram' },
+  { value: 'linkedin', label: 'LinkedIn' },
+];
+---
+
+<BaseLayout title="सोशल मीडिया लिंक (Social Links) | सच्ची बात">
+  <section class="container soc-admin">
+    <div class="soc-top">
+      <div>
+        <span class="badge-desk">Social Widget Manager</span>
+        <h1>सच्ची बात — सोशल मीडिया लिंक</h1>
+        <p>हेडर और फ़ुटर में दिखने वाले सोशल मीडिया लिंक जोड़ें, चालू/बंद करें या हटाएं।</p>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <a href="/newsroom/ads" class="back-btn">Ad Inserter</a>
+        <a href="/_emdash/admin" class="back-btn">← EmDash Admin</a>
+      </div>
+    </div>
+
+    <div class="soc-grid">
+      <form id="add-social-form" class="soc-card">
+        <h2>नया सोशल लिंक जोड़ें</h2>
+        <label>
+          <span>प्लेटफ़ॉर्म (Platform)</span>
+          <select name="platform">
+            {PLATFORMS.map((p) => (<option value={p.value}>{p.label}</option>))}
+          </select>
+        </label>
+        <label>
+          <span>नाम (Label)</span>
+          <input type="text" name="label" required placeholder="e.g. Facebook" />
+        </label>
+        <label>
+          <span>प्रोफ़ाइल / चैनल URL</span>
+          <input type="url" name="url" required placeholder="https://facebook.com/..." />
+        </label>
+        <label class="chk-row">
+          <input type="checkbox" name="show_header" checked />
+          <span>हेडर (Top Bar) में दिखाएं</span>
+        </label>
+        <label class="chk-row">
+          <input type="checkbox" name="show_footer" checked />
+          <span>फ़ुटर (Footer) में दिखाएं</span>
+        </label>
+        <label>
+          <span>क्रम (Order)</span>
+          <input type="number" name="sort_order" value="1" min="1" />
+        </label>
+        <p id="soc-msg" class="soc-msg" hidden></p>
+        <button type="submit" class="soc-submit">लिंक सेव करें →</button>
+      </form>
+
+      <div class="soc-card">
+        <h2>मौजूदा सोशल लिंक ({links.length})</h2>
+        <div class="soc-list">
+          {links.map((item) => (
+            <div class:list={['soc-row', { 'is-paused': !item.is_active }]}>
+              <div>
+                <strong>{item.label}</strong> <span class="plat-tag">{item.platform}</span>
+                <div class="soc-url">{item.url}</div>
+              </div>
+              <div class="soc-actions">
+                <button type="button" class="mini-btn toggle-pos" data-id={item.id} data-field="show_header" data-val={item.show_header ? '1' : '0'}>
+                  Header: {item.show_header ? 'On' : 'Off'}
+                </button>
+                <button type="button" class="mini-btn toggle-pos" data-id={item.id} data-field="show_footer" data-val={item.show_footer ? '1' : '0'}>
+                  Footer: {item.show_footer ? 'On' : 'Off'}
+                </button>
+                <button type="button" class="mini-btn toggle-pos" data-id={item.id} data-field="is_active" data-val={item.is_active ? '1' : '0'}>
+                  {item.is_active ? 'Active ✓' : 'Paused'}
+                </button>
+                <button type="button" class="mini-btn del-btn" data-id={item.id}>Delete</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script is:inline>
+  const form = document.getElementById('add-social-form');
+  const msg = document.getElementById('soc-msg');
+  if (form) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      msg.hidden = true;
+      const res = await fetch('/api/social', { method: 'POST', body: new FormData(form) });
+      if (res.ok) window.location.reload();
+      else {
+        const err = await res.json().catch(() => ({}));
+        msg.textContent = err.error || 'Failed to save link';
+        msg.hidden = false;
+      }
+    });
+  }
+  document.querySelectorAll('.toggle-pos').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-id');
+      const field = btn.getAttribute('data-field');
+      const cur = btn.getAttribute('data-val') === '1';
+      const res = await fetch('/api/social', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, [field]: !cur }),
+      });
+      if (res.ok) window.location.reload();
+    });
+  });
+  document.querySelectorAll('.del-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-id');
+      if (!confirm('क्या आप इस सोशल लिंक को हटाना चाहते हैं?')) return;
+      const res = await fetch('/api/social', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      if (res.ok) window.location.reload();
+    });
+  });
+</script>
+
+<style>
+  .soc-admin { padding-top: 28px; }
+  .soc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+  .soc-top h1 { font-size: 28px; margin: 8px 0 4px; }
+  .soc-top p { margin: 0; color: var(--ink-secondary); }
+  .back-btn { border: 1px solid var(--border-hairline); background: var(--bg-surface); padding: 8px 14px; border-radius: var(--radius-xs); font-weight: 600; font-size: 14px; }
+  .soc-grid { display: grid; grid-template-columns: 360px 1fr; gap: 24px; align-items: start; }
+  .soc-card { background: var(--bg-surface); border: 1px solid var(--border-hairline); padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+  .soc-card h2 { font-size: 20px; margin-bottom: 4px; padding-bottom: 8px; border-bottom: 2px solid var(--border-strong); }
+  .soc-card label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+  .soc-card label.chk-row { flex-direction: row; align-items: center; gap: 8px; }
+  .soc-card input[type="text"], .soc-card input[type="url"], .soc-card input[type="number"], .soc-card select { border: 1px solid var(--border-hairline); border-radius: var(--radius-xs); padding: 8px 10px; font-family: var(--font-body); font-size: 14px; }
+  .soc-submit { background: var(--accent-crimson); color: #fff; border: none; border-radius: var(--radius-xs); padding: 10px 14px; font-weight: 700; cursor: pointer; }
+  .soc-msg { color: var(--accent-crimson); font-size: 13px; margin: 0; }
+  .soc-list { display: flex; flex-direction: column; gap: 12px; }
+  .soc-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border-hairline); flex-wrap: wrap; }
+  .soc-row.is-paused { opacity: 0.55; }
+  .plat-tag { font-size: 11px; background: var(--bg-subtle); padding: 2px 6px; border-radius: 2px; color: var(--ink-secondary); margin-left: 6px; }
+  .soc-url { font-size: 12px; color: var(--ink-secondary); word-break: break-all; margin-top: 2px; }
+  .soc-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .mini-btn { border: 1px solid var(--border-hairline); background: var(--bg-paper); padding: 5px 8px; border-radius: 2px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .del-btn { color: var(--accent-crimson); }
+  @media (max-width: 900px) { .soc-grid { grid-template-columns: 1fr; } }
+</style>

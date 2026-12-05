@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../../../layouts/BaseLayout.astro';
 import AdSlot from '../../../../components/AdSlot.astro';
+import SocialShareBar from '../../../../components/SocialShareBar.astro';
 import { getAdsByPlacement, injectMidArticleAds } from '../../../../lib/adManager';
 import {
   getAllArticles,
@@ -64,11 +65,7 @@ const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(ar
           <span>•</span>
           <span>बीकानेर</span>
         </div>
-        <div class="share-actions">
-          <a href={waShareUrl} target="_blank" rel="noopener noreferrer" class="share-btn">WhatsApp</a>
-          <a href={xShareUrl} target="_blank" rel="noopener noreferrer" class="share-btn">X</a>
-          <button type="button" class="share-btn" id="copy-link-btn" data-url={canonicalUrl}>लिंक कॉपी</button>
-        </div>
+        <SocialShareBar title={article.title} url={canonicalUrl} compact />
       </div>
 
       <AdSlot placement="article_after_headline" deskSlug={article.desk_slug} />
@@ -80,6 +77,8 @@ const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(ar
       )}
 
       <div class="article-prose" set:html={renderedBodyHtml} />
+
+      <SocialShareBar title={article.title} url={canonicalUrl} />
 
       <AdSlot placement="article_after_body" deskSlug={article.desk_slug} />
 

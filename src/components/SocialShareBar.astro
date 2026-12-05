@@ -1,0 +1,106 @@
+---
+interface Props {
+  title: string;
+  url: string;
+  compact?: boolean;
+}
+
+const { title, url, compact = false } = Astro.props;
+const encTitle = encodeURIComponent(title);
+const encUrl = encodeURIComponent(url);
+
+const waUrl = `https://wa.me/?text=${encodeURIComponent(title + ' ' + url)}`;
+const fbUrl = `https://www.facebook.com/sharer/sharer.php?u=${encUrl}`;
+const xUrl = `https://twitter.com/intent/tweet?text=${encTitle}&url=${encUrl}`;
+const tgUrl = `https://t.me/share/url?url=${encUrl}&text=${encTitle}`;
+---
+
+<div class:list={['share-bar', { 'share-bar--compact': compact }]} aria-label="लेख साझा करें">
+  {!compact && <span class="share-bar__label">खबर साझा करें:</span>}
+  <a href={waUrl} target="_blank" rel="noopener noreferrer" class="share-btn share-btn--wa">WhatsApp</a>
+  <a href={fbUrl} target="_blank" rel="noopener noreferrer" class="share-btn share-btn--fb">Facebook</a>
+  <a href={xUrl} target="_blank" rel="noopener noreferrer" class="share-btn">X</a>
+  <a href={tgUrl} target="_blank" rel="noopener noreferrer" class="share-btn share-btn--tg">Telegram</a>
+  <button type="button" class="share-btn copy-link-btn" data-url={url}>लिंक कॉपी</button>
+</div>
+
+<script is:inline>
+  if (!window.__sbShareInit) {
+    window.__sbShareInit = true;
+    document.addEventListener('click', async (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('.copy-link-btn') : null;
+      if (!btn) return;
+      const u = btn.getAttribute('data-url') || window.location.href;
+      try {
+        await navigator.clipboard.writeText(u);
+        btn.textContent = 'कॉपी हुआ ✓';
+        setTimeout(() => (btn.textContent = 'लिंक कॉपी'), 2000);
+      } catch {
+        btn.textContent = u;
+      }
+    });
+  }
+</script>
+
+<style>
+  .share-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .share-bar:not(.share-bar--compact) {
+    margin: 22px 0;
+    padding: 12px 14px;
+    background: var(--bg-paper);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-xs);
+  }
+
+  .share-bar__label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    margin-right: 4px;
+  }
+
+  .share-btn {
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    color: var(--ink-primary);
+    padding: 5px 10px;
+    border-radius: var(--radius-xs);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: var(--font-body);
+  }
+
+  .share-btn:hover {
+    border-color: var(--accent-crimson);
+    color: var(--accent-crimson);
+  }
+
+  .share-btn--wa {
+    background: #15803d;
+    border-color: #15803d;
+    color: #ffffff;
+  }
+
+  .share-btn--wa:hover {
+    background: #166534;
+    color: #ffffff;
+  }
+
+  .share-btn--fb {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+    color: #ffffff;
+  }
+
+  .share-btn--fb:hover {
+    background: #1e40af;
+    color: #ffffff;
+  }
+</style>

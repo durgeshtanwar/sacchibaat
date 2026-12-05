@@ -1,0 +1,69 @@
+---
+import { getSocialLinks } from '../lib/socialLinks';
+
+interface Props {
+  placement: 'header' | 'footer';
+}
+
+const { placement } = Astro.props;
+const links = await getSocialLinks(placement);
+---
+
+{links.length > 0 && (
+  <div class:list={['social-widget', `social-widget--${placement}`]} aria-label="सोशल मीडिया लिंक">
+    {links.map((item) => (
+      <a
+        href={item.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="social-widget__link"
+        title={item.label}
+      >
+        <span class="social-widget__dot" aria-hidden="true">↗</span>
+        <span>{item.label}</span>
+      </a>
+    ))}
+  </div>
+)}
+
+<style>
+  .social-widget {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .social-widget--header .social-widget__link {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+
+  .social-widget--header .social-widget__dot {
+    display: none;
+  }
+
+  .social-widget--footer {
+    margin-top: 12px;
+    gap: 8px;
+  }
+
+  .social-widget--footer .social-widget__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: 1px solid #3c3c42;
+    background: #222226;
+    color: #f0f0f1;
+    padding: 5px 10px;
+    border-radius: 2px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .social-widget--footer .social-widget__link:hover {
+    border-color: var(--accent-crimson);
+    color: #ffffff;
+  }
+</style>

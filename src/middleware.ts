@@ -40,12 +40,18 @@ const WP_ADMIN_SKIN_AND_MENU = `
   function syncSidebar() {
     var nav = document.querySelector('aside nav, nav[aria-label], aside ul');
     if (!nav) return;
-    if (!document.getElementById('sb-ad-inserter-link')) {
-      var sample = nav.querySelector('a[href*="/_emdash/admin/"]');
+    var items = [
+      { id: 'sb-ad-inserter-link', href: '/newsroom/ads', text: 'Ad Inserter (Ads)' },
+      { id: 'sb-social-links-link', href: '/newsroom/social', text: 'Social Links' }
+    ];
+    var sample = nav.querySelector('a[href*="/_emdash/admin/"]');
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i];
+      if (document.getElementById(item.id)) continue;
       var link = document.createElement('a');
-      link.id = 'sb-ad-inserter-link';
-      link.href = '/newsroom/ads';
-      link.textContent = 'Ad Inserter (Ads)';
+      link.id = item.id;
+      link.href = item.href;
+      link.textContent = item.text;
       if (sample && sample.className) {
         link.className = sample.className;
       } else {

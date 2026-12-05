@@ -1,5 +1,6 @@
 ---
 import { getPrimaryMenu } from '../lib/newsData';
+import SocialLinksWidget from './SocialLinksWidget.astro';
 
 interface Props {
   currentPath?: string;
@@ -27,7 +28,7 @@ const todayHindi = new Date().toLocaleDateString('hi-IN', {
         <span class="location">बीकानेर, राजस्थान</span>
       </div>
       <div class="utility-bar__actions">
-        <a href="https://www.youtube.com/@SacchiBaat24x7" target="_blank" rel="noopener noreferrer">YouTube</a>
+        <SocialLinksWidget placement="header" />
         <span class="sep">|</span>
         <a href="/rss.xml">RSS</a>
         <span class="sep">|</span>
