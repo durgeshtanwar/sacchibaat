@@ -262,6 +262,38 @@ function portableTextToHtml(blocks: any[]): string {
   return out.join('\n');
 }
 
+function resolveFeaturedImage(row: any): { url: string; alt: string } {
+  const fallbackAlt = String(row.media_alt || row.title || '');
+  if (row.media_storage_key) {
+    return {
+      url: `/_emdash/api/media/file/${row.media_storage_key}`,
+      alt: fallbackAlt,
+    };
+  }
+  const raw = typeof row.featured_image === 'string' ? row.featured_image.trim() : '';
+  if (!raw) return { url: '', alt: fallbackAlt };
+  if (raw.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw);
+      const url = String(
+        parsed?.src ||
+          parsed?.url ||
+          (parsed?.storageKey ? `/_emdash/api/media/file/${parsed.storageKey}` : '')
+      );
+      return {
+        url,
+        alt: String(parsed?.alt || fallbackAlt),
+      };
+    } catch {
+      return { url: '', alt: fallbackAlt };
+    }
+  }
+  if (/^(https?:\/\/|\/)/i.test(raw)) {
+    return { url: raw, alt: fallbackAlt };
+  }
+  return { url: '', alt: fallbackAlt };
+}
+
 function mapD1RowToArticle(row: any, index: number, tags: { name: string; slug: string }[]): Article {
   const pub = String(row.published_at ?? '2026-12-03T00:00:00');
   const [datePart] = pub.split('T');
@@ -302,10 +334,13 @@ function mapD1RowToArticle(row: any, index: number, tags: { name: string; slug: 
     tags,
     author_name: String(row.author_name ?? 'Mahesh Bhadani'),
     author_slug: String(row.author_slug ?? 'mahesh'),
-    featured_image_url: row.media_storage_key
-      ? `/_emdash/api/media/file/${row.media_storage_key}`
-      : '',
-    featured_image_alt: String(row.media_alt || row.title || ''),
+    ...(() => {
+      const img = resolveFeaturedImage(row);
+      return {
+        featured_image_url: img.url,
+        featured_image_alt: img.alt,
+      };
+    })(),
   };
 }
 
@@ -320,7 +355,7 @@ export async function getAllArticles(limit = 100): Promise<Article[]> {
       const { results } = await db
         .prepare(
           `SELECT
-             p.id, p.slug, p.title, p.excerpt, p.content, p.published_at, p.updated_at,
+             p.id, p.slug, p.title, p.excerpt, p.content, p.published_at, p.updated_at, p.featured_image,
              m.storage_key AS media_storage_key, m.alt AS media_alt,
              b.display_name AS author_name, b.slug AS author_slug,
              (SELECT t.slug FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
@@ -356,7 +391,7 @@ export async function getArticlesByDesk(deskSlug: string, limit = 60): Promise<A
       const { results } = await db
         .prepare(
           `SELECT
-             p.id, p.slug, p.title, p.excerpt, p.content, p.published_at, p.updated_at,
+             p.id, p.slug, p.title, p.excerpt, p.content, p.published_at, p.updated_at, p.featured_image,
              m.storage_key AS media_storage_key, m.alt AS media_alt,
              b.display_name AS author_name, b.slug AS author_slug,
              t.slug AS desk_slug, t.label AS desk_name_hi
@@ -396,7 +431,7 @@ export async function getArticleByDateAndSlug(
       const row = await db
         .prepare(
           `SELECT
-             p.id, p.slug, p.title, p.excerpt, p.content, p.published_at, p.updated_at,
+             p.id, p.slug, p.title, p.excerpt, p.content, p.published_at, p.updated_at, p.featured_image,
              m.storage_key AS media_storage_key, m.alt AS media_alt,
              b.display_name AS author_name, b.slug AS author_slug,
              (SELECT t.slug FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
@@ -435,6 +470,42 @@ export async function getArticleByDateAndSlug(
 
   const all = await getAllArticles(200);
   return all.find((a) => a.year === year && a.month === month && a.day === day && a.slug === slug);
+}
+
+export async function getArticleBySlug(slug: string): Promise<Article | undefined> {
+  const db = getD1();
+  if (db) {
+    try {
+      const row = await db
+        .prepare(
+          `SELECT
+             p.id, p.slug, p.title, p.excerpt, p.content, p.published_at, p.updated_at, p.featured_image,
+             m.storage_key AS media_storage_key, m.alt AS media_alt,
+             b.display_name AS author_name, b.slug AS author_slug,
+             (SELECT t.slug FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
+              WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category' LIMIT 1) AS desk_slug,
+             (SELECT t.label FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
+              WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category' LIMIT 1) AS desk_name_hi
+           FROM ec_posts p
+           LEFT JOIN media m ON m.id = p.featured_image
+           LEFT JOIN _emdash_bylines b ON b.id = p.primary_byline_id
+           WHERE p.slug = ? AND p.status = 'published'
+           ORDER BY COALESCE(p.published_at, p.updated_at, p.created_at) DESC
+           LIMIT 1`
+        )
+        .bind(slug)
+        .first();
+
+      if (row) {
+        return mapD1RowToArticle(row, 0, []);
+      }
+    } catch {
+      // Fallback
+    }
+  }
+
+  const all = await getAllArticles(200);
+  return all.find((a) => a.slug === slug);
 }
 
 export function formatHindiDate(iso: string): string {

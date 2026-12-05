@@ -2,6 +2,7 @@
 import BaseLayout from '../../../../layouts/BaseLayout.astro';
 import AdSlot from '../../../../components/AdSlot.astro';
 import SocialShareBar from '../../../../components/SocialShareBar.astro';
+import WhatsAppStoryCard from '../../../../components/WhatsAppStoryCard.astro';
 import { getAdsByPlacement, injectMidArticleAds } from '../../../../lib/adManager';
 import {
   getAllArticles,
@@ -79,6 +80,17 @@ const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(ar
       <div class="article-prose" set:html={renderedBodyHtml} />
 
       <SocialShareBar title={article.title} url={canonicalUrl} />
+      <WhatsAppStoryCard
+        title={article.title}
+        deskName={article.desk_name_hi}
+        imageUrl={previewImage}
+        publishedDate={formatHindiDate(article.published_at)}
+        authorName={article.author_name}
+        articleUrl={canonicalUrl}
+        siteName="सच्ची बात"
+        siteDomain="sacchibaat.in"
+        slug={article.slug}
+      />
 
       <AdSlot placement="article_after_body" deskSlug={article.desk_slug} />
 

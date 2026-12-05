@@ -67,6 +67,15 @@ function sqlStr(val) {
 function decodeEntities(str = '') {
   return str
     .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\s*\[&hellip;\]/g, '…')
+    .replace(/&hellip;/g, '…')
+    .replace(/&mdash;/g, '—')
+    .replace(/&ndash;/g, '–')
+    .replace(/&rsquo;/g, '’')
+    .replace(/&lsquo;/g, '‘')
+    .replace(/&rdquo;/g, '”')
+    .replace(/&ldquo;/g, '“')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
@@ -234,6 +243,8 @@ async function main() {
 
   // 3. Authors from _embedded.author
   const authorMap = new Map();
+  const mediaById = new Map(mediaQueue.map((m) => [m.id, m]));
+
   for (const p of posts) {
     const a = p._embedded?.author?.[0];
     if (a && a.id) {
@@ -282,6 +293,8 @@ async function main() {
   }
 
   // Also discover any inline upload URLs in posts not in /media
+  const mediaById = new Map(mediaQueue.map((m) => [m.id, m]));
+
   for (const p of posts) {
     const html = String(p.content?.rendered || '');
     const matches = html.matchAll(/https?:\/\/(?:www\.)?sacchibaat\.in\/wp-content\/uploads\/([^\s"'<>]+)/gi);
@@ -358,6 +371,8 @@ async function main() {
   const taxLinkStmts = [];
   const bylineLinkStmts = [];
 
+  const mediaById = new Map(mediaQueue.map((m) => [m.id, m]));
+
   for (const p of posts) {
     const entryId = `wp-post-${p.id}`;
     const title = decodeEntities(p.title?.rendered || '');
@@ -371,12 +386,26 @@ async function main() {
       legacy_permalink: String(p.link || ''),
     });
     const featuredMediaId = p.featured_media ? `wp-media-${p.featured_media}` : null;
+    const featuredMedia = featuredMediaId ? mediaById.get(featuredMediaId) : null;
+    const featuredImageJson = featuredMedia
+      ? JSON.stringify({
+          id: featuredMedia.id,
+          provider: 'local',
+          src: `/_emdash/api/media/file/${featuredMedia.storage_key}`,
+          filename: featuredMedia.filename || '',
+          mimeType: featuredMedia.mime_type || 'image/jpeg',
+          width: featuredMedia.width ?? 1200,
+          height: featuredMedia.height ?? 800,
+          alt: featuredMedia.alt || '',
+          storageKey: featuredMedia.storage_key,
+        })
+      : null;
     const bylineId = p.author ? `wp-author-${p.author}` : 'wp-author-2';
     const pub = String(p.date || '2026-12-03T00:00:00');
     const mod = String(p.modified || pub);
 
     postStmts.push(
-      `INSERT OR REPLACE INTO ec_posts (id, slug, status, primary_byline_id, created_at, updated_at, published_at, locale, title, featured_image, content, excerpt) VALUES (${sqlStr(entryId)}, ${sqlStr(slug)}, 'published', ${sqlStr(bylineId)}, ${sqlStr(pub)}, ${sqlStr(mod)}, ${sqlStr(pub)}, 'hi', ${sqlStr(title)}, ${sqlStr(featuredMediaId)}, ${sqlStr(contentJson)}, ${sqlStr(excerpt)});`
+      `INSERT OR REPLACE INTO ec_posts (id, slug, status, primary_byline_id, created_at, updated_at, published_at, locale, title, featured_image, content, excerpt) VALUES (${sqlStr(entryId)}, ${sqlStr(slug)}, 'published', ${sqlStr(bylineId)}, ${sqlStr(pub)}, ${sqlStr(mod)}, ${sqlStr(pub)}, 'hi', ${sqlStr(title)}, ${sqlStr(featuredImageJson)}, ${sqlStr(contentJson)}, ${sqlStr(excerpt)});`
     );
 
     const deskId = resolveDeskId(p.categories || []);

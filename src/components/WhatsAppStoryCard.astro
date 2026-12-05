@@ -1,0 +1,379 @@
+---
+interface Props {
+  title: string;
+  deskName: string;
+  imageUrl?: string;
+  publishedDate: string;
+  authorName: string;
+  articleUrl: string;
+  siteName: string;
+  siteDomain: string;
+  brandColor?: string;
+  slug?: string;
+}
+
+const {
+  title,
+  deskName,
+  imageUrl = '',
+  publishedDate,
+  authorName,
+  articleUrl,
+  siteName,
+  siteDomain,
+  brandColor = '',
+  slug = '',
+} = Astro.props;
+
+const derivedSlug =
+  slug ||
+  articleUrl
+    .replace(/\/+$/, '')
+    .split('/')
+    .pop() ||
+  'news';
+---
+
+<div
+  class="wa-story-wrap"
+  data-title={title}
+  data-desk={deskName}
+  data-image={imageUrl}
+  data-date={publishedDate}
+  data-author={authorName}
+  data-url={articleUrl}
+  data-site-name={siteName}
+  data-site-domain={siteDomain}
+  data-brand-color={brandColor}
+  data-slug={derivedSlug}
+>
+  <button type="button" class="wa-story-btn" aria-label="WhatsApp स्टोरी कार्ड शेयर करें">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+      <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.5 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1.1.1-1.8-.1a16.5 16.5 0 0 1-5.8-3.7A6.6 6.6 0 0 1 6.7 10c0-1.1.6-1.7.8-1.9.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.4l.7 1.8c.1.2.1.4 0 .6l-.4.5c-.2.2-.3.3-.1.6.2.3.8 1.3 1.8 2.1 1.2 1 2.2 1.3 2.5 1.5.3.1.5.1.7-.1l.6-.7c.2-.2.4-.2.6-.1l1.7.8c.2.1.4.2.5.4.1.2.1.8-.2 1.5Z"/>
+    </svg>
+    <span class="wa-story-btn__label">WhatsApp स्टोरी कार्ड शेयर करें</span>
+  </button>
+  <span class="wa-story-toast" role="status" aria-live="polite"></span>
+</div>
+
+<script is:inline>
+  (function () {
+    if (window.__waStoryCardInit) return;
+    window.__waStoryCardInit = true;
+
+    function resolveBrandColor(raw) {
+      if (raw && raw.trim()) return raw.trim();
+      try {
+        var v = getComputedStyle(document.documentElement).getPropertyValue('--brand-primary').trim();
+        if (v) return v;
+      } catch (e) {}
+      return '#B91C1C';
+    }
+
+    function loadCorsImage(src) {
+      return new Promise(function (resolve) {
+        if (!src) {
+          resolve(null);
+          return;
+        }
+        var absSrc = src;
+        try {
+          absSrc = new URL(src, window.location.origin).href;
+        } catch (e) {}
+        var img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = function () {
+          resolve(img.naturalWidth > 0 ? img : null);
+        };
+        img.onerror = function () {
+          resolve(null);
+        };
+        img.src = absSrc;
+      });
+    }
+
+    function wrapText(ctx, text, maxWidth, maxLines) {
+      var words = String(text || '').trim().split(/\s+/).filter(Boolean);
+      var lines = [];
+      var line = '';
+      for (var i = 0; i < words.length; i++) {
+        var test = line ? line + ' ' + words[i] : words[i];
+        if (ctx.measureText(test).width <= maxWidth) {
+          line = test;
+        } else {
+          if (line) lines.push(line);
+          line = words[i];
+          if (lines.length === maxLines - 1) {
+            // Fill remaining words into last line with ellipsis if needed
+            var rest = words.slice(i).join(' ');
+            while (rest && ctx.measureText(rest + '…').width > maxWidth) {
+              var parts = rest.split(/\s+/);
+              if (parts.length <= 1) break;
+              parts.pop();
+              rest = parts.join(' ');
+            }
+            lines.push(rest + (i < words.length - 1 ? '…' : ''));
+            return lines;
+          }
+        }
+      }
+      if (line && lines.length < maxLines) lines.push(line);
+      return lines;
+    }
+
+    function drawRoundedRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    async function renderStoryCardBlob(cfg) {
+      if (document.fonts && document.fonts.ready) {
+        try {
+          await document.fonts.ready;
+        } catch (e) {}
+      }
+
+      var W = 1080;
+      var H = 1350;
+      var HEADER_H = 112;
+      var IMG_H = 580;
+      var FOOTER_H = 112;
+      var BODY_Y = HEADER_H + IMG_H;
+
+      var canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      var ctx = canvas.getContext('2d');
+
+      var brand = resolveBrandColor(cfg.brandColor);
+      var fontStack = '"Mukta", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif';
+
+      // Background warm paper
+      ctx.fillStyle = '#FAF9F6';
+      ctx.fillRect(0, 0, W, H);
+
+      // 1. Top newsroom header bar
+      ctx.fillStyle = brand;
+      ctx.fillRect(0, 0, W, HEADER_H);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '800 40px ' + fontStack;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(cfg.siteName || 'Newsroom', 56, HEADER_H / 2);
+
+      var deskLabel = cfg.deskName || 'समाचार';
+      ctx.font = '700 26px ' + fontStack;
+      var deskPadX = 24;
+      var deskW = Math.min(340, ctx.measureText(deskLabel).width + deskPadX * 2);
+      var deskX = W - 56 - deskW;
+      var deskY = (HEADER_H - 50) / 2;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+      drawRoundedRect(ctx, deskX, deskY, deskW, 50, 25);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.fillText(deskLabel, deskX + deskW / 2, HEADER_H / 2 + 1, deskW - 20);
+      ctx.textAlign = 'left';
+
+      // 2. Center-cropped lead image (1080x580) or typographic fallback
+      var img = await loadCorsImage(cfg.imageUrl);
+      if (img) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, HEADER_H, W, IMG_H);
+        ctx.clip();
+        var scale = Math.max(W / img.naturalWidth, IMG_H / img.naturalHeight);
+        var dw = img.naturalWidth * scale;
+        var dh = img.naturalHeight * scale;
+        var dx = (W - dw) / 2;
+        var dy = HEADER_H + (IMG_H - dh) / 2;
+        ctx.drawImage(img, dx, dy, dw, dh);
+        ctx.restore();
+      } else {
+        var grad = ctx.createLinearGradient(0, HEADER_H, W, BODY_Y);
+        grad.addColorStop(0, '#F3EFE6');
+        grad.addColorStop(1, '#E5DFD2');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, HEADER_H, W, IMG_H);
+
+        ctx.fillStyle = brand;
+        ctx.fillRect(56, HEADER_H + 80, 96, 8);
+
+        ctx.fillStyle = '#141413';
+        ctx.font = '800 54px ' + fontStack;
+        ctx.fillText(cfg.siteName || 'Newsroom', 56, HEADER_H + 170);
+
+        ctx.fillStyle = '#52524E';
+        ctx.font = '600 32px ' + fontStack;
+        ctx.fillText(deskLabel, 56, HEADER_H + 235);
+      }
+
+      // 3. Warm paper body with bold headline (up to 4 lines, 46px, line-height 1.38)
+      ctx.fillStyle = '#FAF9F6';
+      ctx.fillRect(0, BODY_Y, W, H - BODY_Y - FOOTER_H);
+
+      ctx.fillStyle = '#141413';
+      ctx.font = '700 46px ' + fontStack;
+      ctx.textBaseline = 'top';
+      var lines = wrapText(ctx, cfg.title, W - 112, 4);
+      var lineHeight = Math.round(46 * 1.38);
+      var textY = BODY_Y + 52;
+      for (var j = 0; j < lines.length; j++) {
+        ctx.fillText(lines[j], 56, textY + j * lineHeight);
+      }
+
+      // Subtle divider + author • date
+      var metaY = H - FOOTER_H - 92;
+      ctx.fillStyle = '#E2DFD7';
+      ctx.fillRect(56, metaY - 26, W - 112, 2);
+
+      ctx.fillStyle = '#52524E';
+      ctx.font = '600 28px ' + fontStack;
+      ctx.textBaseline = 'middle';
+      var metaText = [cfg.authorName, cfg.publishedDate].filter(Boolean).join('  •  ');
+      ctx.fillText(metaText, 56, metaY + 18, W - 112);
+
+      // 4. Bottom callout bar (#141413)
+      var footerY = H - FOOTER_H;
+      ctx.fillStyle = '#141413';
+      ctx.fillRect(0, footerY, W, FOOTER_H);
+
+      ctx.fillStyle = '#FAF9F6';
+      ctx.font = '700 30px ' + fontStack;
+      ctx.fillText(cfg.siteDomain || window.location.host, 56, footerY + FOOTER_H / 2);
+
+      ctx.fillStyle = '#FDE68A';
+      ctx.font = '600 26px ' + fontStack;
+      ctx.textAlign = 'right';
+      ctx.fillText('पूरी खबर पढ़ने के लिए लिंक खोलें', W - 56, footerY + FOOTER_H / 2);
+      ctx.textAlign = 'left';
+
+      return new Promise(function (resolve, reject) {
+        canvas.toBlob(function (blob) {
+          if (blob) resolve(blob);
+          else reject(new Error('Canvas toBlob failed'));
+        }, 'image/png');
+      });
+    }
+
+    window.__renderWhatsAppStoryCardBlob = renderStoryCardBlob;
+
+    document.addEventListener('click', async function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('.wa-story-btn') : null;
+      if (!btn) return;
+      var wrap = btn.closest('.wa-story-wrap');
+      if (!wrap) return;
+
+      var labelEl = btn.querySelector('.wa-story-btn__label');
+      var toastEl = wrap.querySelector('.wa-story-toast');
+      var origLabel = labelEl ? labelEl.textContent : '';
+      btn.disabled = true;
+      if (labelEl) labelEl.textContent = 'कार्ड बन रहा है...';
+
+      var cfg = {
+        title: wrap.getAttribute('data-title') || document.title,
+        deskName: wrap.getAttribute('data-desk') || '',
+        imageUrl: wrap.getAttribute('data-image') || '',
+        publishedDate: wrap.getAttribute('data-date') || '',
+        authorName: wrap.getAttribute('data-author') || '',
+        articleUrl: wrap.getAttribute('data-url') || window.location.href,
+        siteName: wrap.getAttribute('data-site-name') || '',
+        siteDomain: wrap.getAttribute('data-site-domain') || window.location.host,
+        brandColor: wrap.getAttribute('data-brand-color') || '',
+        slug: wrap.getAttribute('data-slug') || 'news',
+      };
+
+      try {
+        var blob = await renderStoryCardBlob(cfg);
+        var filename = cfg.slug + '-story-card.png';
+        var file = new File([blob], filename, { type: 'image/png' });
+        var shareText = cfg.title + '\n' + cfg.articleUrl;
+
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: cfg.title,
+            text: shareText,
+          });
+          if (toastEl) toastEl.textContent = 'स्टोरी कार्ड साझा किया गया ✓';
+        } else {
+          var objUrl = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = objUrl;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(function () { URL.revokeObjectURL(objUrl); }, 2000);
+
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            try {
+              await navigator.clipboard.writeText(shareText);
+            } catch (err) {}
+          }
+          if (toastEl) toastEl.textContent = 'कार्ड डाउनलोड हुआ व लिंक कॉपी हुआ ✓';
+        }
+      } catch (err) {
+        if (toastEl) toastEl.textContent = 'कार्ड बनाने में त्रुटि हुई';
+      } finally {
+        btn.disabled = false;
+        if (labelEl) labelEl.textContent = origLabel;
+        if (toastEl) {
+          setTimeout(function () {
+            toastEl.textContent = '';
+          }, 4000);
+        }
+      }
+    });
+  })();
+</script>
+
+<style>
+  .wa-story-wrap {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 10px 0 6px;
+  }
+
+  .wa-story-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 16px;
+    border: none;
+    border-radius: 6px;
+    background: #16a34a;
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 0.92rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.15s ease, transform 0.1s ease;
+  }
+
+  .wa-story-btn:hover:not(:disabled) {
+    background: #15803d;
+  }
+
+  .wa-story-btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .wa-story-btn:disabled {
+    opacity: 0.7;
+    cursor: wait;
+  }
+
+  .wa-story-toast {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #15803d;
+  }
+</style>

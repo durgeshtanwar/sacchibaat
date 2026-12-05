@@ -1,0 +1,12 @@
+---
+import { getArticleBySlug, articleUrl } from '../../lib/newsData';
+
+const { slug = '' } = Astro.params;
+const article = slug ? await getArticleBySlug(slug) : undefined;
+
+if (article) {
+  return Astro.redirect(articleUrl(article), 301);
+}
+
+return new Response('लेख नहीं मिला (Article Not Found)', { status: 404 });
+---

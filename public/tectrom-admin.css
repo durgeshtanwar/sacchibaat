@@ -1,0 +1,110 @@
+/* Tectrom CMS — Unified White-Label Admin Overlay (Light + Dark Mode) */
+:root {
+  --tectrom-accent: #2271b1;
+  --tectrom-accent-hover: #135e96;
+  --tectrom-sidebar-bg: #1d2327;
+  --tectrom-sidebar-hover: #2c3338;
+  --tectrom-canvas-bg: #f0f0f1;
+  --tectrom-dark-canvas: #0f1115;
+  --tectrom-dark-border: #2c3338;
+}
+
+/* Light mode: crisp WP-inspired #f0f0f1 canvas without breaking card/button contrast */
+html:not([data-tectrom-theme="dark"]) body,
+html:not([data-tectrom-theme="dark"]) main {
+  background-color: var(--tectrom-canvas-bg) !important;
+}
+
+/* Dark mode: match dark canvas & header without overriding Kumo card text tokens */
+html[data-tectrom-theme="dark"] body,
+html[data-tectrom-theme="dark"] main {
+  background-color: var(--tectrom-dark-canvas) !important;
+  color: #f1f5f9;
+}
+
+html[data-tectrom-theme="dark"] header {
+  background-color: #14171c !important;
+  border-bottom-color: var(--tectrom-dark-border) !important;
+}
+
+/* Sidebar (consistent WP-inspired dark charcoal in both modes) */
+aside,
+[data-sidebar],
+nav[aria-label*="Admin" i],
+aside nav {
+  background: var(--tectrom-sidebar-bg) !important;
+  color: #f0f0f1 !important;
+  border-right-color: var(--tectrom-sidebar-hover) !important;
+}
+
+aside li,
+aside a,
+aside a *,
+aside button,
+aside button *,
+nav[aria-label*="Admin" i] a,
+nav[aria-label*="Admin" i] a * {
+  background-color: transparent !important;
+  color: #f0f0f1 !important;
+  border-radius: 3px !important;
+}
+
+aside a:hover,
+aside a:hover *,
+aside button:hover,
+aside button:hover *,
+aside [role="menuitem"]:hover,
+aside [role="menuitem"]:hover *,
+nav[aria-label*="Admin" i] a:hover,
+nav[aria-label*="Admin" i] a:hover * {
+  background-color: var(--tectrom-sidebar-hover) !important;
+  color: #72aee6 !important;
+}
+
+aside a[aria-current="page"],
+aside a[aria-current="page"] *,
+aside a[data-active="true"],
+aside a[data-active="true"] *,
+aside a[data-wp-active="true"],
+aside a[data-wp-active="true"] * {
+  background-color: var(--tectrom-accent) !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+}
+
+button[type="submit"],
+[data-variant="primary"] {
+  background-color: var(--tectrom-accent) !important;
+  border-color: var(--tectrom-accent) !important;
+  color: #ffffff !important;
+  border-radius: 4px !important;
+}
+
+button[type="submit"]:hover,
+[data-variant="primary"]:hover {
+  background-color: var(--tectrom-accent-hover) !important;
+  border-color: var(--tectrom-accent-hover) !important;
+}
+
+.tectrom-cms-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  margin: 6px 10px 8px;
+  border-radius: 4px;
+  background: #2c3338;
+  color: #ffffff !important;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border-left: 3px solid var(--tectrom-accent);
+}
+
+.tectrom-cms-badge__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #72aee6;
+  flex-shrink: 0;
+}
