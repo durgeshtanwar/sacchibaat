@@ -1,20 +1,12 @@
 ---
+import { getPrimaryMenu } from '../lib/newsData';
+
 interface Props {
   currentPath?: string;
 }
 
 const { currentPath = '/' } = Astro.props;
-
-const navItems = [
-  { label: 'होम', href: '/' },
-  { label: 'बीकानेर', href: '/category/bikaner' },
-  { label: 'राजस्थान', href: '/category/rajasthan' },
-  { label: 'राजनीति', href: '/category/bikaner-politics' },
-  { label: 'धर्म', href: '/category/bikaner-dharma' },
-  { label: 'व्यापार', href: '/category/bikaner-business' },
-  { label: 'खेल', href: '/category/bikaner-sports' },
-  { label: 'टेक & शिक्षा', href: '/category/science-tech' },
-];
+const navItems = await getPrimaryMenu();
 
 const todayHindi = new Date().toLocaleDateString('hi-IN', {
   weekday: 'long',
@@ -73,11 +65,21 @@ const todayHindi = new Date().toLocaleDateString('hi-IN', {
             item.href === '/'
               ? currentPath === '/'
               : currentPath.startsWith(item.href);
+          const hasChildren = Boolean(item.children && item.children.length > 0);
           return (
-            <li>
+            <li class:list={['desk-nav__item', { 'has-children': hasChildren }]}>
               <a href={item.href} class:list={['desk-nav__link', { 'is-active': isActive }]}>
-                {item.label}
+                {item.label}{hasChildren ? ' ▾' : ''}
               </a>
+              {hasChildren && (
+                <ul class="desk-nav__dropdown">
+                  {item.children!.map((child) => (
+                    <li>
+                      <a href={child.href}>{child.label}</a>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           );
         })}
@@ -94,7 +96,16 @@ const todayHindi = new Date().toLocaleDateString('hi-IN', {
       </div>
       <ul class="mobile-drawer__links">
         {navItems.map((item) => (
-          <li><a href={item.href}>{item.label}</a></li>
+          <li>
+            <a href={item.href}>{item.label}</a>
+            {item.children && item.children.length > 0 && (
+              <ul class="mobile-drawer__sub">
+                {item.children.map((child) => (
+                  <li><a href={child.href}>— {child.label}</a></li>
+                ))}
+              </ul>
+            )}
+          </li>
         ))}
         <li><a href="/about">हमारे बारे में</a></li>
         <li><a href="/contact">संपर्क करें</a></li>
@@ -256,6 +267,61 @@ const todayHindi = new Date().toLocaleDateString('hi-IN', {
     font-weight: 600;
     white-space: nowrap;
     border-bottom: 2px solid transparent;
+  }
+
+  @media (min-width: 768px) {
+    .desk-nav__list {
+      overflow: visible;
+    }
+  }
+
+  .desk-nav__item {
+    position: relative;
+  }
+
+  .desk-nav__dropdown {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    min-width: 190px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    list-style: none;
+    margin: 0;
+    padding: 6px 0;
+    z-index: 50;
+  }
+
+  .desk-nav__item:hover .desk-nav__dropdown,
+  .desk-nav__item:focus-within .desk-nav__dropdown {
+    display: block;
+  }
+
+  .desk-nav__dropdown li a {
+    display: block;
+    padding: 8px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .desk-nav__dropdown li a:hover {
+    background: var(--bg-paper);
+    color: var(--accent-crimson);
+  }
+
+  .mobile-drawer__sub {
+    list-style: none;
+    margin: 0;
+    padding: 0 0 4px 12px;
+  }
+
+  .mobile-drawer__sub li a {
+    font-size: 13px;
+    font-weight: 500;
+    border-bottom: none;
+    padding: 6px 4px;
   }
 
   .desk-nav__link.is-active,

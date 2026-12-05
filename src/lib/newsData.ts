@@ -1,5 +1,46 @@
 import { env } from 'cloudflare:workers';
+import { getMenu } from 'emdash';
 import dryRunSeed from '../data/dry-run-seed.json';
+
+export interface NavLink {
+  label: string;
+  href: string;
+  children?: NavLink[];
+}
+
+const DEFAULT_NAV_ITEMS: NavLink[] = [
+  { label: 'होम', href: '/' },
+  { label: 'बीकानेर', href: '/category/bikaner' },
+  { label: 'राजस्थान', href: '/category/rajasthan' },
+  { label: 'राजनीति', href: '/category/bikaner-politics' },
+  { label: 'धर्म', href: '/category/bikaner-dharma' },
+  { label: 'व्यापार', href: '/category/bikaner-business' },
+  { label: 'खेल', href: '/category/bikaner-sports' },
+  { label: 'टेक & शिक्षा', href: '/category/science-tech' },
+];
+
+function mapMenuItems(items: any[]): NavLink[] {
+  return (items ?? [])
+    .filter((item: any) => item?.label && item?.url)
+    .map((item: any) => {
+      const children = Array.isArray(item.children) ? mapMenuItems(item.children) : [];
+      return {
+        label: String(item.label),
+        href: String(item.url),
+        ...(children.length > 0 ? { children } : {}),
+      };
+    });
+}
+
+export async function getPrimaryMenu(): Promise<NavLink[]> {
+  try {
+    const menu = await getMenu('primary');
+    const mapped = mapMenuItems(menu?.items ?? []);
+    return mapped.length > 0 ? mapped : DEFAULT_NAV_ITEMS;
+  } catch {
+    return DEFAULT_NAV_ITEMS;
+  }
+}
 
 export interface Desk {
   id: string;
