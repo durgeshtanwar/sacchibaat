@@ -1,0 +1,328 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { env } from 'cloudflare:workers';
+import { CANONICAL_DESKS } from '../../lib/newsData';
+
+const e = env as any;
+let ads: any[] = [];
+try {
+  const res = await e.DB.prepare(
+    `SELECT id, title, placement, image_url, target_url, html_snippet, desk_slug, is_active, sort_order
+     FROM ad_slots ORDER BY placement ASC, sort_order ASC`
+  ).all();
+  ads = res?.results ?? [];
+} catch {
+  ads = [];
+}
+
+const PLACEMENTS = [
+  { value: 'article_after_headline', label: 'Article: After Headline (Code Block 1)' },
+  { value: 'article_mid_body', label: 'Article: Mid-Body (After Paragraph 2)' },
+  { value: 'article_after_body', label: 'Article: End of Story' },
+  { value: 'sidebar_300x250', label: 'Sidebar: 300×250 Sponsor Box' },
+  { value: 'home_leaderboard', label: 'Homepage: Leaderboard' },
+  { value: 'home_in_feed', label: 'Homepage: In-Feed' },
+];
+---
+
+<BaseLayout title="विज्ञापन प्रबंधक (Ad Inserter) | सच्ची बात">
+  <section class="container ads-admin">
+    <div class="ads-top">
+      <div>
+        <span class="badge-desk">Ad Inserter Manager</span>
+        <h1>सच्ची बात — विज्ञापन प्रबंधन (Ad Slots)</h1>
+        <p>बिना कोड बदले सीधे R2 बैनर या AdSense/HTML कोड जोड़ें, चालू/बंद करें या हटाएं।</p>
+      </div>
+      <a href="/_emdash/admin" class="back-btn">← EmDash Admin</a>
+    </div>
+
+    <div class="ads-grid">
+      <!-- Add New Ad Form -->
+      <form id="add-ad-form" class="ad-form-card" enctype="multipart/form-data">
+        <h2>नया विज्ञापन जोड़ें</h2>
+
+        <label>
+          <span>विज्ञापन नाम / स्पॉन्सर (Title)</span>
+          <input type="text" name="title" required placeholder="e.g. Bikaner Jewellers" />
+        </label>
+
+        <label>
+          <span>स्थान (Placement)</span>
+          <select name="placement">
+            {PLACEMENTS.map((p) => (
+              <option value={p.value}>{p.label}</option>
+            ))}
+          </select>
+        </label>
+
+        <label>
+          <span>विभाग (Target Desk)</span>
+          <select name="desk_slug">
+            <option value="all">सभी विभाग (All Desks)</option>
+            {CANONICAL_DESKS.map((d) => (
+              <option value={d.slug}>{d.name_hi} ({d.slug})</option>
+            ))}
+          </select>
+        </label>
+
+        <label>
+          <span>बैनर इमेज अपलोड करें (Upload to R2)</span>
+          <input type="file" name="banner_file" accept="image/*" />
+        </label>
+
+        <label>
+          <span>या इमेज URL दें (Optional Image URL)</span>
+          <input type="text" name="image_url" placeholder="/_emdash/api/media/file/..." />
+        </label>
+
+        <label>
+          <span>क्लिक लिंक (Target URL — Optional)</span>
+          <input type="url" name="target_url" placeholder="https://..." />
+        </label>
+
+        <label>
+          <span>या HTML / AdSense कोड (Optional HTML Snippet)</span>
+          <textarea name="html_snippet" rows="3" placeholder="<ins class='adsbygoogle'..."></textarea>
+        </label>
+
+        <label>
+          <span>क्रम (Sort Order)</span>
+          <input type="number" name="sort_order" value="1" min="1" />
+        </label>
+
+        <p id="ad-msg" class="ad-msg" hidden></p>
+        <button type="submit" class="ad-submit">विज्ञापन सेव करें →</button>
+      </form>
+
+      <!-- Existing Ads List -->
+      <div class="ad-list-card">
+        <h2>मौजूदा विज्ञापन ({ads.length})</h2>
+        <div class="ad-items">
+          {ads.map((ad) => (
+            <div class:list={['ad-row', { 'is-paused': !ad.is_active }]}>
+              <div class="ad-row__preview">
+                {ad.image_url ? (
+                  <img src={ad.image_url} alt={ad.title} />
+                ) : (
+                  <span class="html-pill">HTML / AdSense</span>
+                )}
+              </div>
+              <div class="ad-row__info">
+                <strong>{ad.title}</strong>
+                <div class="ad-meta">
+                  <span>{ad.placement}</span> • <span>{ad.desk_slug}</span> • <span>Order #{ad.sort_order}</span>
+                </div>
+              </div>
+              <div class="ad-row__actions">
+                <button
+                  type="button"
+                  class="toggle-btn"
+                  data-id={ad.id}
+                  data-active={ad.is_active ? '1' : '0'}
+                >
+                  {ad.is_active ? 'Active ✓' : 'Paused'}
+                </button>
+                <button type="button" class="del-btn" data-id={ad.id}>Delete</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script is:inline>
+  const form = document.getElementById('add-ad-form');
+  const msg = document.getElementById('ad-msg');
+
+  if (form) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      msg.hidden = true;
+      const fd = new FormData(form);
+      const res = await fetch('/api/ads', { method: 'POST', body: fd });
+      if (res.ok) {
+        window.location.reload();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        msg.textContent = err.error || 'Failed to save ad';
+        msg.hidden = false;
+      }
+    });
+  }
+
+  document.querySelectorAll('.toggle-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-id');
+      const current = btn.getAttribute('data-active') === '1';
+      const res = await fetch('/api/ads', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, is_active: !current }),
+      });
+      if (res.ok) window.location.reload();
+    });
+  });
+
+  document.querySelectorAll('.del-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-id');
+      if (!confirm('क्या आप इस विज्ञापन को हटाना चाहते हैं?')) return;
+      const res = await fetch('/api/ads', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      if (res.ok) window.location.reload();
+    });
+  });
+</script>
+
+<style>
+  .ads-admin {
+    padding-top: 28px;
+  }
+  .ads-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+  }
+  .ads-top h1 {
+    font-size: 28px;
+    margin: 8px 0 4px;
+  }
+  .ads-top p {
+    margin: 0;
+    color: var(--ink-secondary);
+  }
+  .back-btn {
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    padding: 8px 14px;
+    border-radius: var(--radius-xs);
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .ads-grid {
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    gap: 24px;
+    align-items: start;
+  }
+  .ad-form-card,
+  .ad-list-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    padding: 20px;
+  }
+  .ad-form-card h2,
+  .ad-list-card h2 {
+    font-size: 20px;
+    margin-bottom: 14px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--border-strong);
+  }
+  .ad-form-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .ad-form-card label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .ad-form-card input,
+  .ad-form-card select,
+  .ad-form-card textarea {
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-xs);
+    padding: 8px 10px;
+    font-family: var(--font-body);
+    font-size: 14px;
+  }
+  .ad-submit {
+    background: var(--accent-crimson);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius-xs);
+    padding: 10px 14px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: var(--font-body);
+  }
+  .ad-msg {
+    color: var(--accent-crimson);
+    font-size: 13px;
+    margin: 0;
+  }
+  .ad-items {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .ad-row {
+    display: grid;
+    grid-template-columns: 96px 1fr auto;
+    gap: 14px;
+    align-items: center;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+  .ad-row.is-paused {
+    opacity: 0.55;
+  }
+  .ad-row__preview {
+    width: 96px;
+    height: 64px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .ad-row__preview img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+  .html-pill {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-secondary);
+  }
+  .ad-meta {
+    font-size: 12px;
+    color: var(--ink-secondary);
+    margin-top: 2px;
+  }
+  .ad-row__actions {
+    display: flex;
+    gap: 8px;
+  }
+  .toggle-btn,
+  .del-btn {
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-paper);
+    padding: 5px 10px;
+    border-radius: var(--radius-xs);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .del-btn {
+    color: var(--accent-crimson);
+  }
+  @media (max-width: 900px) {
+    .ads-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

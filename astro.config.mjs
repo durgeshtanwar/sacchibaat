@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { defineConfig } from 'astro/config';
 import cloudflare from '@astrojs/cloudflare';
 import react from '@astrojs/react';
@@ -13,6 +14,11 @@ export default defineConfig({
     emdash({
       database: d1({ binding: 'DB' }),
       storage: r2({ binding: 'MEDIA' }),
+      auth: {
+        type: 'better-auth',
+        entrypoint: path.resolve('./src/lib/emdashBetterAuth.ts'),
+        config: {},
+      },
     }),
   ],
 });

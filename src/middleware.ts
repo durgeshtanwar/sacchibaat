@@ -1,0 +1,71 @@
+import { defineMiddleware } from 'astro:middleware';
+import { getBetterAuth } from './lib/betterAuth';
+
+const ADMIN_AD_MENU_SNIPPET = `
+<script>
+(function () {
+  function injectAdMenu() {
+    if (document.getElementById('sb-ad-inserter-link')) return;
+    var nav = document.querySelector('aside nav, nav[aria-label], aside ul');
+    if (!nav) return;
+    var sample = nav.querySelector('a[href*="/_emdash/admin/"]');
+    var link = document.createElement('a');
+    link.id = 'sb-ad-inserter-link';
+    link.href = '/newsroom/ads';
+    link.textContent = 'Ad Inserter (Ads)';
+    if (sample && sample.className) {
+      link.className = sample.className;
+    } else {
+      link.style.cssText = 'display:block;padding:8px 12px;font-weight:600;color:#b91c1c;';
+    }
+    var container = sample && sample.parentElement && sample.parentElement.tagName === 'LI' ? document.createElement('li') : null;
+    if (container) {
+      container.appendChild(link);
+      sample.parentElement.parentElement.appendChild(container);
+    } else {
+      nav.appendChild(link);
+    }
+  }
+  injectAdMenu();
+  new MutationObserver(injectAdMenu).observe(document.documentElement, { childList: true, subtree: true });
+})();
+</script>
+</body>`;
+
+export const onRequest = defineMiddleware(async (context, next) => {
+  const { pathname, origin } = context.url;
+
+  if (pathname.startsWith('/_emdash/admin') || pathname.startsWith('/newsroom')) {
+    try {
+      const auth = getBetterAuth(origin);
+      const session = await auth.api.getSession({ headers: context.request.headers });
+      if (!session?.user?.email) {
+        const nextUrl = encodeURIComponent(pathname + context.url.search);
+        return context.redirect(`/sign-in?next=${nextUrl}`);
+      }
+    } catch {
+      return context.redirect(`/sign-in?next=${encodeURIComponent(pathname)}`);
+    }
+  }
+
+  const response = await next();
+
+  if (
+    pathname.startsWith('/_emdash/admin') &&
+    response.headers.get('content-type')?.includes('text/html')
+  ) {
+    const html = await response.text();
+    if (html.includes('</body>')) {
+      const headers = new Headers(response.headers);
+      headers.delete('content-length');
+      return new Response(html.replace('</body>', ADMIN_AD_MENU_SNIPPET), {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      });
+    }
+    return new Response(html, response);
+  }
+
+  return response;
+});

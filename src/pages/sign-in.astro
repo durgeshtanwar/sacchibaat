@@ -1,0 +1,237 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { env } from 'cloudflare:workers';
+import { getBetterAuth, isGoogleAuthConfigured } from '../lib/betterAuth';
+
+const nextPath = Astro.url.searchParams.get('next') || '/_emdash/admin';
+
+let hasAnyUser = true;
+try {
+  const auth = getBetterAuth(Astro.url.origin);
+  const session = await auth.api.getSession({ headers: Astro.request.headers });
+  if (session?.user?.email) {
+    return Astro.redirect(nextPath);
+  }
+  const row = await (env as any).DB.prepare('SELECT COUNT(*) AS cnt FROM ba_user').first();
+  hasAnyUser = Number(row?.cnt ?? 0) > 0;
+} catch {
+  // ignore
+}
+
+const googleEnabled = isGoogleAuthConfigured();
+---
+
+<BaseLayout title="न्यूज़रूम लॉगिन | सच्ची बात (Sacchi Baat)">
+  <section class="container auth-wrap">
+    <div class="auth-card">
+      <span class="badge-desk">संपादकीय डेस्क</span>
+      <h1>{hasAnyUser ? 'सच्ची बात — न्यूज़ रूम लॉगिन' : 'प्रथम एडमिन खाता बनाएं'}</h1>
+      <p class="auth-sub">
+        {hasAnyUser
+          ? 'अपने ईमेल और पासवर्ड से EmDash CMS में लॉग इन करें।'
+          : 'पहली बार एडमिन खाता बनाने के लिए नाम, ईमेल और पासवर्ड दर्ज करें।'}
+      </p>
+
+      <form id="auth-form" class="auth-form" data-mode={hasAnyUser ? 'signin' : 'signup'} data-next={nextPath}>
+        {!hasAnyUser && (
+          <label>
+            <span>पूरा नाम (Name)</span>
+            <input type="text" name="name" required placeholder="Mahesh Bhadani" />
+          </label>
+        )}
+
+        <label>
+          <span>ईमेल (Email)</span>
+          <input type="email" name="email" required placeholder="editor@sacchibaat.in" autocomplete="email" />
+        </label>
+
+        <label>
+          <span>पासवर्ड (Password)</span>
+          <input
+            type="password"
+            name="password"
+            required
+            minlength="8"
+            placeholder="••••••••"
+            autocomplete={hasAnyUser ? 'current-password' : 'new-password'}
+          />
+        </label>
+
+        <p id="auth-error" class="auth-error" hidden></p>
+
+        <button type="submit" class="auth-submit" id="auth-submit-btn">
+          {hasAnyUser ? 'लॉग इन करें →' : 'एडमिन खाता बनाएं →'}
+        </button>
+      </form>
+
+      {googleEnabled && (
+        <div class="auth-divider">
+          <span>या</span>
+          <button type="button" id="google-btn" class="google-btn">
+            Google से जारी रखें (Continue with Google)
+          </button>
+        </div>
+      )}
+    </div>
+  </section>
+</BaseLayout>
+
+<script is:inline>
+  const form = document.getElementById('auth-form');
+  const errEl = document.getElementById('auth-error');
+  const btn = document.getElementById('auth-submit-btn');
+  const googleBtn = document.getElementById('google-btn');
+
+  if (form) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      btn.disabled = true;
+      const mode = form.getAttribute('data-mode');
+      const next = form.getAttribute('data-next') || '/_emdash/admin';
+      const fd = new FormData(form);
+      const endpoint = mode === 'signup' ? '/api/auth/sign-up/email' : '/api/auth/sign-in/email';
+      const payload = {
+        email: String(fd.get('email') || '').trim(),
+        password: String(fd.get('password') || ''),
+        ...(mode === 'signup' ? { name: String(fd.get('name') || '').trim() } : {}),
+      };
+
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data?.message || data?.error || 'लॉगिन असफल रहा। कृपया विवरण जांचें।');
+        }
+        window.location.href = next;
+      } catch (err) {
+        errEl.textContent = err.message || 'Authentication error';
+        errEl.hidden = false;
+        btn.disabled = false;
+      }
+    });
+  }
+
+  if (googleBtn) {
+    googleBtn.addEventListener('click', async () => {
+      const next = form?.getAttribute('data-next') || '/_emdash/admin';
+      const res = await fetch('/api/auth/sign-in/social', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: 'google', callbackURL: next }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data?.url) window.location.href = data.url;
+    });
+  }
+</script>
+
+<style>
+  .auth-wrap {
+    padding: 48px 16px;
+    display: flex;
+    justify-content: center;
+  }
+
+  .auth-card {
+    width: 100%;
+    max-width: 440px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-top: 3px solid var(--accent-crimson);
+    padding: 28px;
+  }
+
+  .auth-card h1 {
+    font-size: 26px;
+    margin: 10px 0 6px;
+  }
+
+  .auth-sub {
+    font-size: 14px;
+    color: var(--ink-secondary);
+    margin: 0 0 20px;
+  }
+
+  .auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .auth-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .auth-form input {
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    font-size: 15px;
+    font-family: var(--font-body);
+    background: var(--bg-surface);
+  }
+
+  .auth-form input:focus {
+    outline: none;
+    border-color: var(--ink-primary);
+  }
+
+  .auth-error {
+    margin: 0;
+    padding: 8px 10px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: var(--accent-crimson);
+    font-size: 13px;
+    border-radius: var(--radius-xs);
+  }
+
+  .auth-submit {
+    margin-top: 4px;
+    background: var(--accent-crimson);
+    color: #ffffff;
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 11px 16px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: var(--font-body);
+  }
+
+  .auth-submit:hover {
+    background: var(--accent-crimson-dark);
+  }
+
+  .auth-divider {
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border-hairline);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+
+  .google-btn {
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-paper);
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: var(--font-body);
+  }
+</style>
