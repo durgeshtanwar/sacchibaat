@@ -1,7 +1,39 @@
 import { defineMiddleware } from 'astro:middleware';
 import { getBetterAuth } from './lib/betterAuth';
 
-const ADMIN_AD_MENU_SNIPPET = `
+const WP_ADMIN_SKIN_AND_MENU = `
+<style id="tectrom-wp-admin-skin">
+  body { background: #f0f0f1 !important; color: #1d2327 !important; }
+  aside, [data-sidebar], nav[aria-label*="Admin" i], aside nav {
+    background: #1d2327 !important;
+    color: #f0f0f1 !important;
+    border-right-color: #2c3338 !important;
+  }
+  aside a, aside button, nav[aria-label*="Admin" i] a {
+    color: #f0f0f1 !important;
+    border-radius: 2px !important;
+  }
+  aside a:hover, aside button:hover, nav[aria-label*="Admin" i] a:hover {
+    background: #2c3338 !important;
+    color: #72aee6 !important;
+  }
+  aside a[aria-current="page"], aside a[data-active="true"] {
+    background: #2271b1 !important;
+    color: #ffffff !important;
+    font-weight: 600 !important;
+  }
+  main { background: #f0f0f1 !important; }
+  button[type="submit"], [data-variant="primary"] {
+    background-color: #2271b1 !important;
+    border-color: #2271b1 !important;
+    color: #ffffff !important;
+    border-radius: 3px !important;
+  }
+  button[type="submit"]:hover, [data-variant="primary"]:hover {
+    background-color: #135e96 !important;
+    border-color: #135e96 !important;
+  }
+</style>
 <script>
 (function () {
   function injectAdMenu() {
@@ -16,7 +48,7 @@ const ADMIN_AD_MENU_SNIPPET = `
     if (sample && sample.className) {
       link.className = sample.className;
     } else {
-      link.style.cssText = 'display:block;padding:8px 12px;font-weight:600;color:#b91c1c;';
+      link.style.cssText = 'display:block;padding:8px 12px;font-weight:600;color:#72aee6;';
     }
     var container = sample && sample.parentElement && sample.parentElement.tagName === 'LI' ? document.createElement('li') : null;
     if (container) {
@@ -58,7 +90,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (html.includes('</body>')) {
       const headers = new Headers(response.headers);
       headers.delete('content-length');
-      return new Response(html.replace('</body>', ADMIN_AD_MENU_SNIPPET), {
+      return new Response(html.replace('</body>', WP_ADMIN_SKIN_AND_MENU), {
         status: response.status,
         statusText: response.statusText,
         headers,
