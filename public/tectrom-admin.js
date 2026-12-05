@@ -249,6 +249,13 @@
     syncQuickActions();
     syncNewPostCategories();
 
+    var isEditor = /\/_emdash\/admin\/content\/(posts|pages)\//.test(location.pathname);
+    if (isEditor) {
+      document.documentElement.setAttribute('data-tectrom-editor', 'true');
+    } else {
+      document.documentElement.removeAttribute('data-tectrom-editor');
+    }
+
     var aside = document.querySelector('aside');
     var siteLabel = resolveSiteName();
     var badgeLabel = siteLabel ? siteLabel + ' • ' + BRAND : BRAND;
