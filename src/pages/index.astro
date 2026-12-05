@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import AdSlot from '../components/AdSlot.astro';
 import { getAllArticles, articleUrl, formatHindiDate } from '../lib/newsData';
 
 const articles = await getAllArticles();
@@ -22,7 +23,11 @@ const dharmaArticles = articles.filter((a) => a.desk_slug === 'bikaner-dharma').
 const businessArticles = articles.filter((a) => a.desk_slug === 'bikaner-business').slice(0, 4);
 ---
 
-<BaseLayout title="सच्ची बात (Sacchi Baat) — बीकानेर व राजस्थान की ताज़ा हिंदी खबरें" currentPath="/">
+<BaseLayout
+  title="सच्ची बात (Sacchi Baat) — बीकानेर व राजस्थान की ताज़ा हिंदी खबरें"
+  currentPath="/"
+  ogImage={leadHero?.featured_image_url}
+>
   <!-- Breaking News Ticker Strip -->
   <section class="ticker-strip" aria-label="ब्रेकिंग न्यूज़">
     <div class="container ticker-strip__inner">
@@ -121,11 +126,7 @@ const businessArticles = articles.filter((a) => a.desk_slug === 'bikaner-busines
         </ol>
       </div>
 
-      <div class="ad-slot ad-slot--300x250" aria-label="विज्ञापन स्थान">
-        <span class="ad-slot__label">विज्ञापन</span>
-        <strong>300 × 250</strong>
-        <span style="font-size: 12px;">बीकानेर स्थानीय विज्ञापन स्लॉट</span>
-      </div>
+      <AdSlot placement="sidebar_300x250" compact />
     </aside>
   </section>
 

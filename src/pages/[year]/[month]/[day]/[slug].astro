@@ -1,5 +1,7 @@
 ---
 import BaseLayout from '../../../../layouts/BaseLayout.astro';
+import AdSlot from '../../../../components/AdSlot.astro';
+import { getAdsByPlacement, injectMidArticleAds } from '../../../../lib/adManager';
 import {
   getAllArticles,
   getArticleByDateAndSlug,
@@ -15,13 +17,18 @@ if (!article) {
 }
 
 const all = await getAllArticles();
+const midBodyAds = await getAdsByPlacement('article_mid_body', article.desk_slug);
+const renderedBodyHtml = injectMidArticleAds(article.body_html, midBodyAds, 2);
 const related = all
   .filter((a) => a.id !== article.id && a.desk_slug === article.desk_slug)
   .slice(0, 3);
 const latestRail = all.filter((a) => a.id !== article.id).slice(0, 5);
 const topFive = all.slice(0, 5);
 
-const canonicalUrl = `https://sacchibaat.in${articleUrl(article)}`;
+const inlineImgMatch = article.body_html.match(/<img[^>]+src=["']([^"']+)["']/i);
+const previewImage = article.featured_image_url || (inlineImgMatch ? inlineImgMatch[1] : '');
+
+const canonicalUrl = `${Astro.url.origin}${articleUrl(article)}`;
 const waShareUrl = `https://wa.me/?text=${encodeURIComponent(article.title + ' ' + canonicalUrl)}`;
 const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(article.title)}&url=${encodeURIComponent(canonicalUrl)}`;
 ---
@@ -30,7 +37,9 @@ const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(ar
   title={`${article.title} | सच्ची बात`}
   description={article.dek || article.title}
   currentPath={`/category/${article.desk_slug}`}
-  ogImage={article.featured_image_url}
+  ogImage={previewImage}
+  ogType="article"
+  publishedTime={article.published_at}
 >
   <div class="container article-layout">
     <!-- Main Reading Column (8 cols, max 720px prose) -->
@@ -62,13 +71,17 @@ const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(ar
         </div>
       </div>
 
+      <AdSlot placement="article_after_headline" deskSlug={article.desk_slug} />
+
       {article.featured_image_url && (
         <figure class="article-hero-img">
           <img src={article.featured_image_url} alt={article.featured_image_alt} />
         </figure>
       )}
 
-      <div class="article-prose" set:html={article.body_html} />
+      <div class="article-prose" set:html={renderedBodyHtml} />
+
+      <AdSlot placement="article_after_body" deskSlug={article.desk_slug} />
 
       {article.tags.length > 0 && (
         <div class="article-tags">
@@ -116,11 +129,7 @@ const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(ar
         </ul>
       </div>
 
-      <div class="ad-slot ad-slot--300x250" aria-label="विज्ञापन स्थान">
-        <span class="ad-slot__label">विज्ञापन</span>
-        <strong>300 × 250</strong>
-        <span style="font-size: 12px;">आर्टिकल साइडबार विज्ञापन</span>
-      </div>
+      <AdSlot placement="sidebar_300x250" deskSlug={article.desk_slug} compact />
 
       <div class="rail-box">
         <div class="rail-heading">

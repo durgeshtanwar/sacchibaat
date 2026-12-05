@@ -1,0 +1,92 @@
+---
+import { getAdsByPlacement, type AdPlacement } from '../lib/adManager';
+
+interface Props {
+  placement: AdPlacement;
+  deskSlug?: string;
+  compact?: boolean;
+}
+
+const { placement, deskSlug = 'all', compact = false } = Astro.props;
+const ads = await getAdsByPlacement(placement, deskSlug);
+---
+
+{ads.length > 0 && (
+  <aside class:list={['ad-inserter-block', { 'ad-inserter-block--compact': compact }]} aria-label="विज्ञापन">
+    <span class="ad-inserter-label">विज्ञापन</span>
+    <div class="ad-inserter-stack">
+      {ads.map((ad) =>
+        ad.html_snippet ? (
+          <div class="ad-unit" set:html={ad.html_snippet} />
+        ) : ad.image_url ? (
+          ad.target_url ? (
+            <a
+              href={ad.target_url}
+              target="_blank"
+              rel="noopener noreferrer sponsored"
+              class="ad-unit"
+            >
+              <img src={ad.image_url} alt={ad.title} loading="lazy" />
+            </a>
+          ) : (
+            <div class="ad-unit">
+              <img src={ad.image_url} alt={ad.title} loading="lazy" />
+            </div>
+          )
+        ) : null
+      )}
+    </div>
+  </aside>
+)}
+
+{ads.length === 0 && placement === 'sidebar_300x250' && (
+  <div class="ad-slot ad-slot--300x250" aria-label="विज्ञापन स्थान">
+    <span class="ad-slot__label">विज्ञापन</span>
+    <strong>300 × 250</strong>
+    <span style="font-size: 12px;">बीकानेर स्थानीय विज्ञापन स्लॉट</span>
+  </div>
+)}
+
+<style is:global>
+  .ad-inserter-block {
+    margin: 18px 0;
+    padding: 10px 12px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-xs);
+  }
+
+  .ad-inserter-block--compact {
+    margin: 0;
+  }
+
+  .ad-inserter-label {
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--ink-muted);
+    margin-bottom: 8px;
+    text-align: center;
+  }
+
+  .ad-inserter-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .ad-unit {
+    display: block;
+    width: 100%;
+    text-align: center;
+  }
+
+  .ad-unit img {
+    margin: 0 auto;
+    max-width: 100%;
+    height: auto;
+    border-radius: var(--radius-xs);
+  }
+</style>

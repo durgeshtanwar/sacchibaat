@@ -10,13 +10,19 @@
     {
       "binding": "DB",
       "database_name": "sacchi-baat-db",
-      "database_id": "00000000-0000-0000-0000-000000000000"
+      "database_id": "31f16bbd-2dbd-4c66-a641-9ca13427e0f8"
     }
   ],
   "r2_buckets": [
     {
       "binding": "MEDIA",
       "bucket_name": "sacchi-baat-media"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "SESSION",
+      "id": "9a0d65ecdb784755b10caa389e2b9bbd"
     }
   ]
 }

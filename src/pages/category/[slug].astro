@@ -2,7 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import {
   getAllDesks,
-  getAllArticles,
+  getArticlesByDesk,
   LEGACY_CATEGORY_REDIRECTS,
   articleUrl,
   formatHindiDate,
@@ -22,7 +22,7 @@ if (!desk) {
   return new Response('विभाग नहीं मिला (Desk Not Found)', { status: 404 });
 }
 
-const articles = (await getAllArticles()).filter((a) => a.desk_slug === desk.slug);
+const articles = await getArticlesByDesk(desk.slug);
 ---
 
 <BaseLayout title={`${desk.name_hi} समाचार | सच्ची बात`} description={desk.description}>

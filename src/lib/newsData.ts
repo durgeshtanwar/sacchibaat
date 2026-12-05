@@ -1,4 +1,4 @@
-import { getEmDashCollection } from 'emdash';
+import { env } from 'cloudflare:workers';
 import dryRunSeed from '../data/dry-run-seed.json';
 
 export interface Desk {
@@ -9,15 +9,6 @@ export interface Desk {
   description: string;
   sort_order: number;
   legacy_wp_cat_ids: number[];
-}
-
-export interface Author {
-  id: string;
-  name: string;
-  slug: string;
-  bio: string;
-  avatar_url?: string;
-  legacy_wp_author_id: number;
 }
 
 export interface Article {
@@ -146,70 +137,129 @@ export const LEGACY_CATEGORY_REDIRECTS: Record<string, string> = {
   'कहीसुनी': '/category/lifestyle',
 };
 
-export async function getAllDesks(): Promise<Desk[]> {
+function getD1(): any {
   try {
-    const { entries } = await getEmDashCollection('desks');
-    if (entries && entries.length > 0) {
-      return entries
-        .map((e: any) => ({
-          id: String(e.id),
-          name_hi: String(e.data.name_hi ?? e.data.name ?? ''),
-          name_en: String(e.data.name_en ?? ''),
-          slug: String(e.data.slug ?? ''),
-          description: String(e.data.description ?? ''),
-          sort_order: Number(e.data.sort_order ?? 99),
-          legacy_wp_cat_ids: Array.isArray(e.data.legacy_wp_cat_ids) ? e.data.legacy_wp_cat_ids : [],
-        }))
-        .sort((a: Desk, b: Desk) => a.sort_order - b.sort_order);
-    }
+    return (env as any)?.DB ?? null;
   } catch {
-    // Fallback to canonical desks before D1 is seeded
+    return null;
   }
+}
+
+function mapD1RowToArticle(row: any, index: number, tags: { name: string; slug: string }[]): Article {
+  const pub = String(row.published_at ?? '2026-12-03T00:00:00');
+  const [datePart] = pub.split('T');
+  const [year = '2026', month = '12', day = '03'] = datePart.split('-');
+  let bodyHtml = '';
+  let legacyWpId = 0;
+  let legacyPermalink = '';
+  try {
+    const parsed = typeof row.content === 'string' ? JSON.parse(row.content) : row.content;
+    bodyHtml = String(parsed?.html ?? '');
+    legacyWpId = Number(parsed?.legacy_wp_id ?? 0);
+    legacyPermalink = String(parsed?.legacy_permalink ?? '');
+  } catch {
+    bodyHtml = String(row.content ?? '');
+  }
+
+  return {
+    id: String(row.id),
+    title: String(row.title ?? ''),
+    slug: String(row.slug ?? ''),
+    dek: String(row.excerpt ?? ''),
+    body_html: bodyHtml,
+    published_at: pub,
+    updated_at: String(row.updated_at ?? pub),
+    year,
+    month,
+    day,
+    legacy_wp_id: legacyWpId,
+    legacy_permalink: legacyPermalink,
+    is_breaking: index < 4,
+    is_featured: index === 0,
+    desk_slug: String(row.desk_slug ?? 'bikaner'),
+    desk_name_hi: String(row.desk_name_hi ?? 'बीकानेर'),
+    tags,
+    author_name: String(row.author_name ?? 'Mahesh Bhadani'),
+    author_slug: String(row.author_slug ?? 'mahesh'),
+    featured_image_url: row.media_storage_key
+      ? `/_emdash/api/media/file/${row.media_storage_key}`
+      : '',
+    featured_image_alt: String(row.media_alt || row.title || ''),
+  };
+}
+
+export async function getAllDesks(): Promise<Desk[]> {
   return CANONICAL_DESKS;
 }
 
-export async function getAllArticles(): Promise<Article[]> {
-  try {
-    const { entries } = await getEmDashCollection('articles');
-    if (entries && entries.length > 0) {
-      return entries
-        .map((e: any) => {
-          const d = e.data ?? {};
-          const pub = String(d.published_at ?? '2026-12-03T00:00:00');
-          const [datePart] = pub.split('T');
-          const [year = '2026', month = '12', day = '03'] = datePart.split('-');
-          return {
-            id: String(e.id),
-            title: String(d.title ?? ''),
-            slug: String(d.slug ?? ''),
-            dek: String(d.dek ?? d.excerpt ?? ''),
-            body_html: String(d.body_html ?? ''),
-            published_at: pub,
-            updated_at: String(d.updated_at ?? pub),
-            year,
-            month,
-            day,
-            legacy_wp_id: Number(d.legacy_wp_id ?? 0),
-            legacy_permalink: String(d.legacy_permalink ?? ''),
-            is_breaking: Boolean(d.is_breaking),
-            is_featured: Boolean(d.is_featured),
-            desk_slug: String(d.desk_slug ?? 'bikaner'),
-            desk_name_hi: String(d.desk_name_hi ?? 'बीकानेर'),
-            tags: Array.isArray(d.tags) ? d.tags : [],
-            author_name: String(d.author_name ?? 'Mahesh Bhadani'),
-            author_slug: String(d.author_slug ?? 'mahesh'),
-            featured_image_url: String(d.featured_image_url ?? ''),
-            featured_image_alt: String(d.featured_image_alt ?? d.title ?? ''),
-          };
-        })
-        .sort((a: Article, b: Article) => b.published_at.localeCompare(a.published_at));
+export async function getAllArticles(limit = 100): Promise<Article[]> {
+  const db = getD1();
+  if (db) {
+    try {
+      const { results } = await db
+        .prepare(
+          `SELECT
+             p.id, p.slug, p.title, p.excerpt, p.content, p.published_at, p.updated_at,
+             m.storage_key AS media_storage_key, m.alt AS media_alt,
+             b.display_name AS author_name, b.slug AS author_slug,
+             (SELECT t.slug FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
+              WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category' LIMIT 1) AS desk_slug,
+             (SELECT t.label FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
+              WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category' LIMIT 1) AS desk_name_hi
+           FROM ec_posts p
+           LEFT JOIN media m ON m.id = p.featured_image
+           LEFT JOIN _emdash_bylines b ON b.id = p.primary_byline_id
+           WHERE p.status = 'published' AND p.deleted_at IS NULL
+           ORDER BY p.published_at DESC
+           LIMIT ?`
+        )
+        .bind(limit)
+        .all();
+
+      if (results && results.length > 0) {
+        return results.map((r: any, idx: number) => mapD1RowToArticle(r, idx, []));
+      }
+    } catch {
+      // Fallback to dry-run seed
     }
-  } catch {
-    // Fallback to dry-run WP seed snapshot before D1 is seeded
   }
 
   const seedArticles = ((dryRunSeed as any)?.articles ?? []) as Article[];
   return [...seedArticles].sort((a, b) => b.published_at.localeCompare(a.published_at));
+}
+
+export async function getArticlesByDesk(deskSlug: string, limit = 60): Promise<Article[]> {
+  const db = getD1();
+  if (db) {
+    try {
+      const { results } = await db
+        .prepare(
+          `SELECT
+             p.id, p.slug, p.title, p.excerpt, p.content, p.published_at, p.updated_at,
+             m.storage_key AS media_storage_key, m.alt AS media_alt,
+             b.display_name AS author_name, b.slug AS author_slug,
+             t.slug AS desk_slug, t.label AS desk_name_hi
+           FROM ec_posts p
+           JOIN content_taxonomies ct ON ct.collection = 'posts' AND ct.entry_id = p.id
+           JOIN taxonomies t ON t.id = ct.taxonomy_id AND t.name = 'category' AND t.slug = ?
+           LEFT JOIN media m ON m.id = p.featured_image
+           LEFT JOIN _emdash_bylines b ON b.id = p.primary_byline_id
+           WHERE p.status = 'published' AND p.deleted_at IS NULL
+           ORDER BY p.published_at DESC
+           LIMIT ?`
+        )
+        .bind(deskSlug, limit)
+        .all();
+
+      if (results && results.length > 0) {
+        return results.map((r: any, idx: number) => mapD1RowToArticle(r, idx, []));
+      }
+    } catch {
+      // Fallback
+    }
+  }
+  const all = await getAllArticles(200);
+  return all.filter((a) => a.desk_slug === deskSlug);
 }
 
 export async function getArticleByDateAndSlug(
@@ -218,7 +268,51 @@ export async function getArticleByDateAndSlug(
   day: string,
   slug: string
 ): Promise<Article | undefined> {
-  const all = await getAllArticles();
+  const db = getD1();
+  if (db) {
+    try {
+      const prefix = `${year}-${month}-${day}%`;
+      const row = await db
+        .prepare(
+          `SELECT
+             p.id, p.slug, p.title, p.excerpt, p.content, p.published_at, p.updated_at,
+             m.storage_key AS media_storage_key, m.alt AS media_alt,
+             b.display_name AS author_name, b.slug AS author_slug,
+             (SELECT t.slug FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
+              WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category' LIMIT 1) AS desk_slug,
+             (SELECT t.label FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
+              WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category' LIMIT 1) AS desk_name_hi
+           FROM ec_posts p
+           LEFT JOIN media m ON m.id = p.featured_image
+           LEFT JOIN _emdash_bylines b ON b.id = p.primary_byline_id
+           WHERE p.slug = ? AND p.published_at LIKE ? AND p.status = 'published'
+           LIMIT 1`
+        )
+        .bind(slug, prefix)
+        .first();
+
+      if (row) {
+        const tagRes = await db
+          .prepare(
+            `SELECT t.label AS name, t.slug
+             FROM content_taxonomies ct
+             JOIN taxonomies t ON t.id = ct.taxonomy_id
+             WHERE ct.collection = 'posts' AND ct.entry_id = ? AND t.name = 'post_tag'`
+          )
+          .bind(row.id)
+          .all();
+        const tags = (tagRes?.results ?? []).map((t: any) => ({
+          name: String(t.name),
+          slug: String(t.slug),
+        }));
+        return mapD1RowToArticle(row, 0, tags);
+      }
+    } catch {
+      // Fallback
+    }
+  }
+
+  const all = await getAllArticles(200);
   return all.find((a) => a.year === year && a.month === month && a.day === day && a.slug === slug);
 }
 
