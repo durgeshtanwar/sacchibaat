@@ -8,6 +8,92 @@
   var WEBP_QUALITY = 0.82;
   var deferredInstallPrompt = null;
   var detectedSiteName = '';
+  var pendingNewPostCatIds = [];
+  var cachedCategoryTerms = null;
+  var loadingCategoryTerms = false;
+
+  function syncNewPostCategories() {
+    var isNewPost = /\/_emdash\/admin\/content\/posts\/new\/?$/.test(location.pathname);
+    var existing = document.getElementById('tectrom-new-post-categories');
+    if (!isNewPost) {
+      if (existing) existing.remove();
+      pendingNewPostCatIds = [];
+      return;
+    }
+    if (existing) return;
+
+    var anchor = document.querySelector('[data-settings-field="bylines"], [data-emdash-outside="bylines"]');
+    var sidebarContainer = anchor ? anchor.closest('[class*="flex-col"]') || anchor.parentElement : null;
+    if (!sidebarContainer) {
+      var headings = document.querySelectorAll('main h3');
+      for (var i = 0; i < headings.length; i++) {
+        if ((headings[i].textContent || '').trim() === 'Bylines') {
+          sidebarContainer = headings[i].parentElement?.parentElement;
+          break;
+        }
+      }
+    }
+    if (!sidebarContainer) return;
+
+    var box = document.createElement('div');
+    box.id = 'tectrom-new-post-categories';
+    box.className = 'tectrom-new-cats';
+    box.innerHTML =
+      '<h3 class="tectrom-new-cats__title">Categories</h3>' +
+      '<div class="tectrom-new-cats__list">Loading categories...</div>';
+    sidebarContainer.appendChild(box);
+
+    function renderTerms(terms) {
+      var listEl = box.querySelector('.tectrom-new-cats__list');
+      if (!listEl) return;
+      if (!terms || !terms.length) {
+        listEl.textContent = 'No categories found.';
+        return;
+      }
+      listEl.innerHTML = '';
+      terms.forEach(function (term) {
+        var label = document.createElement('label');
+        label.className = 'tectrom-new-cats__item';
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.value = term.id;
+        cb.checked = pendingNewPostCatIds.indexOf(term.id) !== -1;
+        cb.addEventListener('change', function () {
+          if (cb.checked) {
+            if (pendingNewPostCatIds.indexOf(term.id) === -1) pendingNewPostCatIds.push(term.id);
+          } else {
+            pendingNewPostCatIds = pendingNewPostCatIds.filter(function (x) { return x !== term.id; });
+          }
+        });
+        var span = document.createElement('span');
+        span.textContent = term.label || term.slug;
+        label.appendChild(cb);
+        label.appendChild(span);
+        listEl.appendChild(label);
+      });
+    }
+
+    if (cachedCategoryTerms) {
+      renderTerms(cachedCategoryTerms);
+    } else if (!loadingCategoryTerms) {
+      loadingCategoryTerms = true;
+      fetch('/_emdash/api/taxonomies/category/terms?includeCounts=false&resolveFallback=true', {
+        credentials: 'same-origin'
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          cachedCategoryTerms = (j && j.data && j.data.terms) || [];
+          renderTerms(cachedCategoryTerms);
+        })
+        .catch(function () {
+          var listEl = box.querySelector('.tectrom-new-cats__list');
+          if (listEl) listEl.textContent = 'Could not load categories.';
+        })
+        .finally(function () {
+          loadingCategoryTerms = false;
+        });
+    }
+  }
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(function () {});
@@ -161,6 +247,7 @@
     syncTheme();
     rebrandDocument();
     syncQuickActions();
+    syncNewPostCategories();
 
     var aside = document.querySelector('aside');
     var siteLabel = resolveSiteName();
@@ -373,6 +460,32 @@
               window.location.replace('/sign-in?next=%2F_emdash%2Fadmin');
             }, 60);
             return res;
+          });
+        }
+        if (reqPath === '/_emdash/api/content/posts' && String(method).toUpperCase() === 'POST' && pendingNewPostCatIds.length > 0) {
+          var catIdsToAssign = pendingNewPostCatIds.slice();
+          return origFetch.apply(window, arguments).then(function (res) {
+            if (!res.ok) return res;
+            return res.clone().json().then(function (j) {
+              var newId = j && j.data && ((j.data.entry && j.data.entry.id) || (j.data.item && j.data.item.id) || j.data.id);
+              if (!newId) return res;
+              return origFetch('/_emdash/api/content/posts/' + encodeURIComponent(newId) + '/terms/category', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'X-EmDash-Request': '1'
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({ termIds: catIdsToAssign })
+              }).then(function () {
+                pendingNewPostCatIds = [];
+                return res;
+              }).catch(function () {
+                return res;
+              });
+            }).catch(function () {
+              return res;
+            });
           });
         }
       } catch (e) {}

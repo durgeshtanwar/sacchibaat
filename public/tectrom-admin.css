@@ -179,3 +179,41 @@ html[data-tectrom-theme="dark"] .tectrom-quick-actions {
     display: flex;
   }
 }
+
+/* New Post Categories selector (shown before first draft save) */
+.tectrom-new-cats {
+  padding: 16px;
+  border-top: 1px solid #e5e7eb;
+}
+
+html[data-tectrom-theme="dark"] .tectrom-new-cats {
+  border-top-color: #2c3338;
+}
+
+.tectrom-new-cats__title {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tectrom-new-cats__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.tectrom-new-cats__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tectrom-new-cats__item input {
+  width: 15px;
+  height: 15px;
+  accent-color: #2271b1;
+}
