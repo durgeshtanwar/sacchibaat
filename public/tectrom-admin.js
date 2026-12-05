@@ -368,6 +368,11 @@
             body: '{}'
           }).catch(function () {}).then(function () {
             return origFetch.apply(window, args);
+          }).then(function (res) {
+            setTimeout(function () {
+              window.location.replace('/sign-in?next=%2F_emdash%2Fadmin');
+            }, 60);
+            return res;
           });
         }
       } catch (e) {}

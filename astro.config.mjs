@@ -10,6 +10,17 @@ export default defineConfig({
   output: 'server',
   adapter: cloudflare(),
   integrations: [
+    {
+      name: 'tectrom-pre-auth',
+      hooks: {
+        'astro:config:setup': ({ addMiddleware }) => {
+          addMiddleware({
+            entrypoint: path.resolve('./src/lib/preAuthMiddleware.ts'),
+            order: 'pre',
+          });
+        },
+      },
+    },
     react(),
     emdash({
       database: d1({ binding: 'DB' }),
