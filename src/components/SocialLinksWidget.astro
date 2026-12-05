@@ -11,18 +11,37 @@ const links = await getSocialLinks(placement);
 
 {links.length > 0 && (
   <div class:list={['social-widget', `social-widget--${placement}`]} aria-label="सोशल मीडिया लिंक">
-    {links.map((item) => (
-      <a
-        href={item.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        class="social-widget__link"
-        title={item.label}
-      >
-        <span class="social-widget__dot" aria-hidden="true">↗</span>
-        <span>{item.label}</span>
-      </a>
-    ))}
+    {links.map((item) => {
+      const p = item.platform.toLowerCase();
+      return (
+        <a
+          href={item.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="social-widget__link"
+          title={item.label}
+          aria-label={item.label}
+        >
+          {p === 'youtube' ? (
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1A31.4 31.4 0 0 0 24 12a31.4 31.4 0 0 0-.5-5.8ZM9.6 15.6V8.4l6.3 3.6-6.3 3.6Z"/></svg>
+          ) : p === 'facebook' ? (
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M13.5 22v-8h2.7l.4-3h-3.1V9.1c0-.9.3-1.5 1.5-1.5h1.7V4.9c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.5-4 4.1V11H7.6v3h2.7v8h3.2Z"/></svg>
+          ) : p === 'instagram' ? (
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>
+          ) : p === 'x' ? (
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M18.2 2.25h3.3l-7.2 8.23L22.8 21.75h-6.6l-5.2-6.8-5.9 6.8H1.8l7.7-8.8L1.3 2.25h6.8l4.7 6.2 5.4-6.2Zm-1.2 17.5h1.8L7.1 4.1H5.1l11.9 15.65Z"/></svg>
+          ) : p === 'whatsapp' ? (
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.5 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1.1.1-1.8-.1a16.5 16.5 0 0 1-5.8-3.7A6.6 6.6 0 0 1 6.7 10c0-1.1.6-1.7.8-1.9.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.4l.7 1.8c.1.2.1.4 0 .6l-.4.5c-.2.2-.3.3-.1.6.2.3.8 1.3 1.8 2.1 1.2 1 2.2 1.3 2.5 1.5.3.1.5.1.7-.1l.6-.7c.2-.2.4-.2.6-.1l1.7.8c.2.1.4.2.5.4.1.2.1.8-.2 1.5Z"/></svg>
+          ) : p === 'telegram' ? (
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M21.9 3.6 2.5 11.1c-1.3.5-1.3 1.3-.2 1.6l5 1.6 11.5-7.3c.5-.3 1-.1.6.2l-9.3 8.4-.4 5.2c.5 0 .7-.2 1-.5l2.4-2.3 5 3.7c.9.5 1.6.2 1.8-.9l3.3-15.6c.3-1.4-.5-2-1.3-1.6Z"/></svg>
+          ) : p === 'linkedin' ? (
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6.9 8.5H3.6V20h3.3V8.5ZM5.3 3.5a1.9 1.9 0 1 0 0 3.8 1.9 1.9 0 0 0 0-3.8ZM20.4 13.4c0-3.2-1.7-5-4.3-5-1.7 0-2.6.9-3 1.6V8.5H9.9V20h3.3v-6.1c0-1.6.3-3.1 2.2-3.1 1.9 0 1.9 1.7 1.9 3.2V20h3.1v-6.6Z"/></svg>
+          ) : (
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+          )}
+        </a>
+      );
+    })}
   </div>
 )}
 
@@ -30,18 +49,23 @@ const links = await getSocialLinks(placement);
   .social-widget {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     flex-wrap: wrap;
   }
 
   .social-widget--header .social-widget__link {
-    font-size: 12px;
-    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 2px;
     color: var(--ink-primary);
   }
 
-  .social-widget--header .social-widget__dot {
-    display: none;
+  .social-widget--header .social-widget__link:hover {
+    color: var(--accent-crimson);
+    background: var(--bg-surface);
   }
 
   .social-widget--footer {
@@ -52,14 +76,13 @@ const links = await getSocialLinks(placement);
   .social-widget--footer .social-widget__link {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
     border: 1px solid #3c3c42;
     background: #222226;
     color: #f0f0f1;
-    padding: 5px 10px;
     border-radius: 2px;
-    font-size: 12px;
-    font-weight: 600;
   }
 
   .social-widget--footer .social-widget__link:hover {

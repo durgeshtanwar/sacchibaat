@@ -1,0 +1,92 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { env } from 'cloudflare:workers';
+
+const e = env as any;
+let stats = { posts: 0, media: 0, ads: 0, social: 0 };
+try {
+  const row = await e.DB.prepare(
+    `SELECT
+       (SELECT COUNT(*) FROM ec_posts WHERE status='published' AND deleted_at IS NULL) AS posts,
+       (SELECT COUNT(*) FROM media) AS media,
+       (SELECT COUNT(*) FROM ad_slots WHERE is_active=1) AS ads,
+       (SELECT COUNT(*) FROM social_links WHERE is_active=1) AS social`
+  ).first();
+  if (row) {
+    stats = {
+      posts: Number(row.posts ?? 0),
+      media: Number(row.media ?? 0),
+      ads: Number(row.ads ?? 0),
+      social: Number(row.social ?? 0),
+    };
+  }
+} catch {
+  // ignore
+}
+---
+
+<BaseLayout title="न्यूज़रूम हब (Newsroom Hub) | सच्ची बात">
+  <section class="container hub-wrap">
+    <div class="hub-head">
+      <div>
+        <span class="badge-desk">संपादकीय डेस्क</span>
+        <h1>सच्ची बात — Newsroom Hub</h1>
+        <p>नया लेख लिखें, मीडिया अपलोड करें, विज्ञापन और सोशल मीडिया लिंक प्रबंधित करें।</p>
+      </div>
+      <a href="/" class="view-site-btn">लाइव वेबसाइट देखें →</a>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-box"><strong>{stats.posts}</strong><span>प्रकाशित खबरें (Posts)</span></div>
+      <div class="stat-box"><strong>{stats.media}</strong><span>मीडिया फ़ाइलें (R2)</span></div>
+      <div class="stat-box"><strong>{stats.ads}</strong><span>सक्रिय विज्ञापन (Ads)</span></div>
+      <div class="stat-box"><strong>{stats.social}</strong><span>सोशल लिंक</span></div>
+    </div>
+
+    <div class="hub-grid">
+      <a href="/_emdash/admin/collections/posts/new" class="hub-card hub-card--primary">
+        <h2>नया लेख लिखें (New Post)</h2>
+        <p>नया समाचार लिखें, फ़ोटो जोड़ें और तुरंत प्रकाशित करें।</p>
+      </a>
+      <a href="/_emdash/admin/collections/posts" class="hub-card">
+        <h2>सभी खबरें (All Posts)</h2>
+        <p>सभी {stats.posts} खबरों को देखें, संपादित करें या अपडेट करें।</p>
+      </a>
+      <a href="/newsroom/ads" class="hub-card">
+        <h2>Ad Inserter (विज्ञापन)</h2>
+        <p>बैनर अपलोड करें, AdSense कोड जोड़ें और स्लॉट चालू/बंद करें।</p>
+      </a>
+      <a href="/newsroom/social" class="hub-card">
+        <h2>Social Links (सोशल मीडिया)</h2>
+        <p>हेडर और फ़ुटर के लिए YouTube, Facebook, X, WhatsApp लिंक जोड़ें।</p>
+      </a>
+      <a href="/_emdash/admin/media" class="hub-card">
+        <h2>Media Library (मीडिया)</h2>
+        <p>Cloudflare R2 में फ़ोटो और PDF अपलोड व प्रबंधित करें।</p>
+      </a>
+      <a href="/_emdash/admin/menus" class="hub-card">
+        <h2>Navigation Menus (मेनू)</h2>
+        <p>वेबसाइट के मुख्य मेनू और सब-मेनू संपादित करें।</p>
+      </a>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .hub-wrap { padding-top: 28px; }
+  .hub-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+  .hub-head h1 { font-size: 30px; margin: 8px 0 4px; }
+  .hub-head p { margin: 0; color: var(--ink-secondary); }
+  .view-site-btn { border: 1px solid var(--border-hairline); background: var(--bg-surface); padding: 9px 16px; border-radius: var(--radius-xs); font-weight: 700; font-size: 14px; }
+  .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+  .stat-box { background: var(--bg-surface); border: 1px solid var(--border-hairline); padding: 16px 20px; display: flex; flex-direction: column; }
+  .stat-box strong { font-family: var(--font-display); font-size: 28px; color: var(--accent-crimson); line-height: 1.2; }
+  .stat-box span { font-size: 13px; color: var(--ink-secondary); }
+  .hub-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .hub-card { background: var(--bg-surface); border: 1px solid var(--border-hairline); border-radius: var(--radius-xs); padding: 20px; display: block; }
+  .hub-card--primary { border-top: 3px solid var(--accent-crimson); border-radius: 0; }
+  .hub-card h2 { font-size: 20px; margin-bottom: 6px; }
+  .hub-card p { margin: 0; font-size: 14px; color: var(--ink-secondary); }
+  .hub-card:hover { border-color: var(--accent-crimson); }
+  @media (max-width: 900px) { .hub-grid, .stats-row { grid-template-columns: 1fr; } }
+</style>

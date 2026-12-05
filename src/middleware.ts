@@ -41,6 +41,7 @@ const WP_ADMIN_SKIN_AND_MENU = `
     var nav = document.querySelector('aside nav, nav[aria-label], aside ul');
     if (!nav) return;
     var items = [
+      { id: 'sb-newsroom-hub-link', href: '/newsroom', text: 'Newsroom Hub' },
       { id: 'sb-ad-inserter-link', href: '/newsroom/ads', text: 'Ad Inserter (Ads)' },
       { id: 'sb-social-links-link', href: '/newsroom/social', text: 'Social Links' }
     ];
