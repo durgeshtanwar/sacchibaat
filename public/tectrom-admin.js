@@ -243,11 +243,77 @@
     }
   }
 
+  function syncPostsCategoryFilter() {
+    var isPostsList = /\/_emdash\/admin\/content\/posts\/?$/.test(location.pathname);
+    var existing = document.getElementById('tectrom-posts-cat-filter');
+    if (!isPostsList) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (existing) return;
+
+    var main = document.querySelector('main');
+    if (!main) return;
+
+    var wrap = document.createElement('div');
+    wrap.id = 'tectrom-posts-cat-filter';
+    wrap.className = 'tectrom-posts-cat-filter';
+    wrap.innerHTML =
+      '<label for="tectrom-cat-filter-select">Category:</label>' +
+      '<select id="tectrom-cat-filter-select"><option value="">All Categories</option></select>';
+
+    var heading = main.querySelector('h1, header');
+    if (heading && heading.parentElement) {
+      heading.parentElement.insertBefore(wrap, heading.nextSibling);
+    } else {
+      main.insertBefore(wrap, main.firstChild);
+    }
+
+    var sel = document.getElementById('tectrom-cat-filter-select');
+    var currentCat = new URLSearchParams(location.search).get('category') || '';
+
+    function fillOptions(terms) {
+      if (!sel) return;
+      sel.innerHTML = '<option value="">All Categories</option>';
+      (terms || []).forEach(function (t) {
+        var opt = document.createElement('option');
+        opt.value = t.translationGroup || t.id;
+        opt.textContent = t.label || t.slug;
+        if (opt.value === currentCat) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    }
+
+    if (cachedCategoryTerms) {
+      fillOptions(cachedCategoryTerms);
+    } else {
+      fetch('/_emdash/api/taxonomies/category/terms?includeCounts=false&resolveFallback=true', {
+        credentials: 'same-origin'
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          cachedCategoryTerms = (j && j.data && j.data.terms) || [];
+          fillOptions(cachedCategoryTerms);
+        })
+        .catch(function () {});
+    }
+
+    if (sel) {
+      sel.addEventListener('change', function () {
+        var u = new URL(location.href);
+        if (sel.value) u.searchParams.set('category', sel.value);
+        else u.searchParams.delete('category');
+        window.location.href = u.toString();
+      });
+    }
+  }
+
   function syncSidebar() {
     syncTheme();
     rebrandDocument();
     syncQuickActions();
     syncNewPostCategories();
+    syncPostsCategoryFilter();
 
     var isEditor = /\/_emdash\/admin\/content\/(posts|pages)\//.test(location.pathname);
     if (isEditor) {
@@ -468,6 +534,16 @@
             }, 60);
             return res;
           });
+        }
+        if (reqPath === '/_emdash/api/content/posts' && String(method).toUpperCase() === 'GET') {
+          var activeCat = new URLSearchParams(location.search).get('category');
+          if (activeCat) {
+            var reqUrl = new URL(String(url || ''), location.origin);
+            reqUrl.searchParams.set('taxonomyId', activeCat);
+            return origFetch.call(window, '/api/admin/posts-by-category?' + reqUrl.searchParams.toString(), {
+              credentials: 'same-origin'
+            });
+          }
         }
         if (reqPath === '/_emdash/api/content/posts' && String(method).toUpperCase() === 'POST' && pendingNewPostCatIds.length > 0) {
           var catIdsToAssign = pendingNewPostCatIds.slice();
