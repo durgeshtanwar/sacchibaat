@@ -77,7 +77,7 @@
       renderTerms(cachedCategoryTerms);
     } else if (!loadingCategoryTerms) {
       loadingCategoryTerms = true;
-      fetch('/_emdash/api/taxonomies/category/terms?includeCounts=false&resolveFallback=true', {
+      fetch('/_emdash/api/taxonomies/category/terms?includeCounts=false', {
         credentials: 'same-origin'
       })
         .then(function (r) { return r.json(); })
@@ -255,19 +255,17 @@
     var main = document.querySelector('main');
     if (!main) return;
 
+    var searchInput = main.querySelector('input[type="search"], input[placeholder*="Search" i]');
+    var toolbar = searchInput ? searchInput.closest('div.flex-wrap, div[class*="flex-wrap"]') || searchInput.parentElement?.parentElement : null;
+    if (!toolbar) return;
+
     var wrap = document.createElement('div');
     wrap.id = 'tectrom-posts-cat-filter';
     wrap.className = 'tectrom-posts-cat-filter';
     wrap.innerHTML =
-      '<label for="tectrom-cat-filter-select">Category:</label>' +
-      '<select id="tectrom-cat-filter-select"><option value="">All Categories</option></select>';
+      '<select id="tectrom-cat-filter-select" aria-label="Filter by category"><option value="">All Categories</option></select>';
 
-    var heading = main.querySelector('h1, header');
-    if (heading && heading.parentElement) {
-      heading.parentElement.insertBefore(wrap, heading.nextSibling);
-    } else {
-      main.insertBefore(wrap, main.firstChild);
-    }
+    toolbar.appendChild(wrap);
 
     var sel = document.getElementById('tectrom-cat-filter-select');
     var currentCat = new URLSearchParams(location.search).get('category') || '';
@@ -287,7 +285,7 @@
     if (cachedCategoryTerms) {
       fillOptions(cachedCategoryTerms);
     } else {
-      fetch('/_emdash/api/taxonomies/category/terms?includeCounts=false&resolveFallback=true', {
+      fetch('/_emdash/api/taxonomies/category/terms?includeCounts=false', {
         credentials: 'same-origin'
       })
         .then(function (r) { return r.json(); })
