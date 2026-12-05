@@ -405,7 +405,7 @@ async function main() {
     const mod = String(p.modified || pub);
 
     postStmts.push(
-      `INSERT OR REPLACE INTO ec_posts (id, slug, status, primary_byline_id, created_at, updated_at, published_at, locale, title, featured_image, content, excerpt) VALUES (${sqlStr(entryId)}, ${sqlStr(slug)}, 'published', ${sqlStr(bylineId)}, ${sqlStr(pub)}, ${sqlStr(mod)}, ${sqlStr(pub)}, 'hi', ${sqlStr(title)}, ${sqlStr(featuredImageJson)}, ${sqlStr(contentJson)}, ${sqlStr(excerpt)});`
+      `INSERT OR REPLACE INTO ec_posts (id, slug, status, primary_byline_id, created_at, updated_at, published_at, locale, translation_group, title, featured_image, content, excerpt) VALUES (${sqlStr(entryId)}, ${sqlStr(slug)}, 'published', ${sqlStr(bylineId)}, ${sqlStr(pub)}, ${sqlStr(mod)}, ${sqlStr(pub)}, 'hi', ${sqlStr(entryId)}, ${sqlStr(title)}, ${sqlStr(featuredImageJson)}, ${sqlStr(contentJson)}, ${sqlStr(excerpt)});`
     );
 
     const deskId = resolveDeskId(p.categories || []);
