@@ -9,7 +9,8 @@ const WP_ADMIN_SKIN_AND_MENU = `
     color: #f0f0f1 !important;
     border-right-color: #2c3338 !important;
   }
-  aside a, aside a *, aside button, aside button *, nav[aria-label*="Admin" i] a, nav[aria-label*="Admin" i] a * {
+  aside li, aside a, aside a *, aside button, aside button *, nav[aria-label*="Admin" i] a, nav[aria-label*="Admin" i] a * {
+    background-color: transparent !important;
     color: #f0f0f1 !important;
     border-radius: 2px !important;
   }
@@ -17,7 +18,7 @@ const WP_ADMIN_SKIN_AND_MENU = `
     background-color: #2c3338 !important;
     color: #72aee6 !important;
   }
-  aside a[aria-current="page"], aside a[aria-current="page"] *, aside a[data-active="true"], aside a[data-active="true"] * {
+  aside a[aria-current="page"], aside a[aria-current="page"] *, aside a[data-active="true"], aside a[data-active="true"] *, aside a[data-wp-active="true"], aside a[data-wp-active="true"] * {
     background-color: #2271b1 !important;
     color: #ffffff !important;
     font-weight: 600 !important;
@@ -36,30 +37,39 @@ const WP_ADMIN_SKIN_AND_MENU = `
 </style>
 <script>
 (function () {
-  function injectAdMenu() {
-    if (document.getElementById('sb-ad-inserter-link')) return;
+  function syncSidebar() {
     var nav = document.querySelector('aside nav, nav[aria-label], aside ul');
     if (!nav) return;
-    var sample = nav.querySelector('a[href*="/_emdash/admin/"]');
-    var link = document.createElement('a');
-    link.id = 'sb-ad-inserter-link';
-    link.href = '/newsroom/ads';
-    link.textContent = 'Ad Inserter (Ads)';
-    if (sample && sample.className) {
-      link.className = sample.className;
-    } else {
-      link.style.cssText = 'display:block;padding:8px 12px;font-weight:600;color:#72aee6;';
+    if (!document.getElementById('sb-ad-inserter-link')) {
+      var sample = nav.querySelector('a[href*="/_emdash/admin/"]');
+      var link = document.createElement('a');
+      link.id = 'sb-ad-inserter-link';
+      link.href = '/newsroom/ads';
+      link.textContent = 'Ad Inserter (Ads)';
+      if (sample && sample.className) {
+        link.className = sample.className;
+      } else {
+        link.style.cssText = 'display:block;padding:8px 12px;font-weight:600;color:#72aee6;';
+      }
+      var container = sample && sample.parentElement && sample.parentElement.tagName === 'LI' ? document.createElement('li') : null;
+      if (container) {
+        container.appendChild(link);
+        sample.parentElement.parentElement.appendChild(container);
+      } else {
+        nav.appendChild(link);
+      }
     }
-    var container = sample && sample.parentElement && sample.parentElement.tagName === 'LI' ? document.createElement('li') : null;
-    if (container) {
-      container.appendChild(link);
-      sample.parentElement.parentElement.appendChild(container);
-    } else {
-      nav.appendChild(link);
-    }
+    var cur = location.pathname.replace(/\\/$/, '');
+    nav.querySelectorAll('a[href]').forEach(function (a) {
+      try {
+        var p = new URL(a.href, location.origin).pathname.replace(/\\/$/, '');
+        if (p === cur) a.setAttribute('data-wp-active', 'true');
+        else a.removeAttribute('data-wp-active');
+      } catch (e) {}
+    });
   }
-  injectAdMenu();
-  new MutationObserver(injectAdMenu).observe(document.documentElement, { childList: true, subtree: true });
+  syncSidebar();
+  new MutationObserver(syncSidebar).observe(document.documentElement, { childList: true, subtree: true });
 })();
 </script>
 </body>`;
