@@ -40,7 +40,17 @@ export const onRequest = defineMiddleware(async (context, next) => {
     }
 
     if (html.includes('</head>')) {
-      html = html.replace('</head>', '<link rel="stylesheet" href="/tectrom-admin.css" />\n</head>');
+      html = html.replace(
+        '</head>',
+        [
+          '<link rel="manifest" href="/admin/manifest.webmanifest" />',
+          '<meta name="apple-mobile-web-app-capable" content="yes" />',
+          '<meta name="theme-color" content="#B91C1C" />',
+          '<link rel="apple-touch-icon" href="/icons/admin-192.png" />',
+          '<link rel="stylesheet" href="/tectrom-admin.css" />',
+          '</head>',
+        ].join('\n')
+      );
       modified = true;
     }
 

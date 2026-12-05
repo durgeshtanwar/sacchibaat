@@ -6,6 +6,70 @@
   var BRAND = 'Tectrom CMS';
   var MAX_WIDTH = 1600;
   var WEBP_QUALITY = 0.82;
+  var deferredInstallPrompt = null;
+  var detectedSiteName = '';
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(function () {});
+  }
+
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    syncQuickActions();
+  });
+
+  window.addEventListener('appinstalled', function () {
+    deferredInstallPrompt = null;
+    var installBtn = document.getElementById('tectrom-qa-install-btn');
+    if (installBtn) installBtn.style.display = 'none';
+  });
+
+  function resolveSiteName() {
+    if (detectedSiteName) return detectedSiteName;
+    var asideBtn = document.querySelector('aside a[href="/_emdash/admin"], aside button');
+    if (asideBtn) {
+      var txt = (asideBtn.textContent || '').trim();
+      if (txt && !/tectrom cms|dashboard|emdash/i.test(txt)) {
+        detectedSiteName = txt;
+        return detectedSiteName;
+      }
+    }
+    return '';
+  }
+
+  function syncQuickActions() {
+    var main = document.querySelector('main');
+    if (!main) return;
+    var bar = document.getElementById('tectrom-quick-actions-bar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'tectrom-quick-actions-bar';
+      bar.className = 'tectrom-quick-actions';
+      bar.innerHTML =
+        '<span class="tectrom-quick-actions__title">Quick Actions</span>' +
+        '<a href="/_emdash/admin/content/posts/new" class="tectrom-qa-btn tectrom-qa-btn--post">+ नई खबर</a>' +
+        '<a href="/newsroom/ads" class="tectrom-qa-btn tectrom-qa-btn--ad">+ नया विज्ञापन</a>' +
+        '<button type="button" id="tectrom-qa-install-btn" class="tectrom-qa-btn tectrom-qa-btn--install" style="display:none;">Install App</button>';
+      main.insertBefore(bar, main.firstChild);
+
+      var installBtn = document.getElementById('tectrom-qa-install-btn');
+      if (installBtn) {
+        installBtn.addEventListener('click', function () {
+          if (!deferredInstallPrompt) return;
+          deferredInstallPrompt.prompt();
+          deferredInstallPrompt.userChoice.finally(function () {
+            deferredInstallPrompt = null;
+            installBtn.style.display = 'none';
+          });
+        });
+      }
+    }
+    var btn = document.getElementById('tectrom-qa-install-btn');
+    if (btn) {
+      btn.style.display = deferredInstallPrompt ? 'inline-flex' : 'none';
+    }
+  }
 
   function detectDarkMode() {
     var html = document.documentElement;
@@ -96,14 +160,26 @@
   function syncSidebar() {
     syncTheme();
     rebrandDocument();
+    syncQuickActions();
 
     var aside = document.querySelector('aside');
-    if (aside && !document.getElementById('tectrom-cms-brand-badge')) {
-      var badge = document.createElement('div');
-      badge.id = 'tectrom-cms-brand-badge';
-      badge.className = 'tectrom-cms-badge';
-      badge.innerHTML = '<span class="tectrom-cms-badge__dot"></span><span>Tectrom CMS</span>';
-      aside.insertBefore(badge, aside.firstChild);
+    var siteLabel = resolveSiteName();
+    var badgeLabel = siteLabel ? siteLabel + ' • ' + BRAND : BRAND;
+    if (aside) {
+      var existingBadge = document.getElementById('tectrom-cms-brand-badge');
+      if (!existingBadge) {
+        var badge = document.createElement('div');
+        badge.id = 'tectrom-cms-brand-badge';
+        badge.className = 'tectrom-cms-badge';
+        badge.innerHTML = '<span class="tectrom-cms-badge__dot"></span><span class="tectrom-cms-badge__text"></span>';
+        badge.querySelector('.tectrom-cms-badge__text').textContent = badgeLabel;
+        aside.insertBefore(badge, aside.firstChild);
+      } else {
+        var textEl = existingBadge.querySelector('.tectrom-cms-badge__text');
+        if (textEl && textEl.textContent !== badgeLabel) {
+          textEl.textContent = badgeLabel;
+        }
+      }
     }
 
     var nav = document.querySelector('aside nav, nav[aria-label], aside ul');

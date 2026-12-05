@@ -108,3 +108,74 @@ button[type="submit"]:hover,
   background: #72aee6;
   flex-shrink: 0;
 }
+
+/* Mobile Quick-Publish & Quick-Ad Launcher */
+.tectrom-quick-actions {
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #dcdcde;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+html[data-tectrom-theme="dark"] .tectrom-quick-actions {
+  background: #181b20;
+  border-color: #2c3338;
+}
+
+.tectrom-quick-actions__title {
+  width: 100%;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #64748b;
+}
+
+.tectrom-qa-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.tectrom-qa-btn--post {
+  background: #b91c1c !important;
+  color: #ffffff !important;
+}
+
+.tectrom-qa-btn--ad {
+  background: #2271b1 !important;
+  color: #ffffff !important;
+}
+
+.tectrom-qa-btn--install {
+  background: #141413 !important;
+  color: #fde68a !important;
+  border-color: #2c3338 !important;
+}
+
+@media (max-width: 767px) {
+  .tectrom-quick-actions {
+    display: flex;
+  }
+}
+
+@media all and (display-mode: standalone) {
+  .tectrom-quick-actions {
+    display: flex;
+  }
+}
