@@ -9,16 +9,16 @@ const WP_ADMIN_SKIN_AND_MENU = `
     color: #f0f0f1 !important;
     border-right-color: #2c3338 !important;
   }
-  aside a, aside button, nav[aria-label*="Admin" i] a {
+  aside a, aside a *, aside button, aside button *, nav[aria-label*="Admin" i] a, nav[aria-label*="Admin" i] a * {
     color: #f0f0f1 !important;
     border-radius: 2px !important;
   }
-  aside a:hover, aside button:hover, nav[aria-label*="Admin" i] a:hover {
-    background: #2c3338 !important;
+  aside a:hover, aside a:hover *, aside button:hover, aside button:hover *, aside [role="menuitem"]:hover, aside [role="menuitem"]:hover *, nav[aria-label*="Admin" i] a:hover, nav[aria-label*="Admin" i] a:hover * {
+    background-color: #2c3338 !important;
     color: #72aee6 !important;
   }
-  aside a[aria-current="page"], aside a[data-active="true"] {
-    background: #2271b1 !important;
+  aside a[aria-current="page"], aside a[aria-current="page"] *, aside a[data-active="true"], aside a[data-active="true"] * {
+    background-color: #2271b1 !important;
     color: #ffffff !important;
     font-weight: 600 !important;
   }
