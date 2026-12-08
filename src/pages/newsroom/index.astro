@@ -103,7 +103,7 @@ const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
           {articles.length === 0 ? (
             <tr>
               <td colspan="5" style="text-align:center; padding: 28px; color: var(--ink-muted);">
-                कोई खबर नहीं मिली। <a href="/newsroom/articles/new" style="color:var(--accent-ochre);font-weight:700;">पहली खबर लिखें →</a>
+                कोई खबर नहीं मिली। <a href="/newsroom/articles/new" style="color:var(--accent-ochre, var(--accent-crimson, #b45309));font-weight:700;">पहली खबर लिखें →</a>
               </td>
             </tr>
           ) : (
@@ -239,9 +239,9 @@ const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
 <style is:global>
   .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-  .stat-card { background: var(--bg-canvas); border: 1px solid var(--border-hairline); padding: 14px 18px; border-radius: 3px; }
+  .stat-card { background: var(--bg-canvas, var(--bg-surface, #ffffff)); border: 1px solid var(--border-hairline, #e5e7eb); padding: 14px 18px; border-radius: 3px; }
   .stat-card span { display: block; font-family: var(--font-display); font-size: 12px; font-weight: 700; color: var(--ink-muted); }
-  .stat-card strong { display: block; font-family: var(--font-display); font-size: 26px; font-weight: 800; color: var(--brand-emerald); margin-top: 2px; }
+  .stat-card strong { display: block; font-family: var(--font-display); font-size: 26px; font-weight: 800; color: var(--brand-emerald, var(--accent-crimson, #14532d)); margin-top: 2px; }
   .filter-bar { padding: 14px 18px; border-bottom: 1px solid var(--border-hairline); display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   .pagination-bar { padding: 14px 18px; border-top: 1px solid var(--border-hairline); display: flex; justify-content: space-between; align-items: center; gap: 12px; font-family: var(--font-display); font-size: 13px; font-weight: 700; color: var(--ink-secondary); }
   .pagination-bar button:disabled { opacity: 0.45; cursor: not-allowed; }

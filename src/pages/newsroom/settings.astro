@@ -66,7 +66,7 @@ const [settings, aboutPage, contactPage, privacyPage] = await Promise.all([
 
     <div style="display:flex; align-items:center; gap:12px;">
       <button type="submit" class="cms-btn cms-btn-primary">सेटिंग्स सहेजें</button>
-      <span id="settings-msg" style="font-weight:700; color:var(--brand-emerald);"></span>
+      <span id="settings-msg" style="font-weight:700; color:var(--brand-emerald, var(--accent-crimson, #14532d));"></span>
     </div>
   </form>
 
@@ -83,7 +83,7 @@ const [settings, aboutPage, contactPage, privacyPage] = await Promise.all([
         <textarea class="cms-textarea page-body" rows="3" required>{p.body}</textarea>
         <div>
           <button type="submit" class="cms-btn">पृष्ठ सहेजें</button>
-          <span class="page-msg" style="margin-left:10px; font-weight:700; color:var(--brand-emerald);"></span>
+          <span class="page-msg" style="margin-left:10px; font-weight:700; color:var(--brand-emerald, var(--accent-crimson, #14532d));"></span>
         </div>
       </form>
     ))}

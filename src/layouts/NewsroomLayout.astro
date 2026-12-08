@@ -113,8 +113,8 @@ const navLinks = [
     box-sizing: border-box;
   }
   .cms-body {
-    background: var(--bg-alt);
-    color: var(--ink-primary);
+    background: var(--bg-alt, var(--bg-subtle, #f3f4f6));
+    color: var(--ink-primary, #111827);
     font-family: var(--font-body);
     font-size: 14px;
     margin: 0;
@@ -125,11 +125,11 @@ const navLinks = [
     min-height: 100vh;
   }
   .cms-sidebar {
-    background: var(--brand-emerald-deep);
+    background: var(--brand-emerald-deep, var(--bg-charcoal, #0f2922));
     color: #e5e7eb;
     display: flex;
     flex-direction: column;
-    border-right: 1px solid var(--border-hairline);
+    border-right: 1px solid var(--border-hairline, #e5e7eb);
   }
   .cms-brand {
     padding: 20px 18px 16px;
@@ -168,7 +168,7 @@ const navLinks = [
     color: #ffffff;
   }
   .cms-nav-link.active {
-    background: var(--accent-ochre);
+    background: var(--accent-ochre, var(--accent-crimson, #b45309));
     color: #ffffff;
   }
   .cms-sidebar-foot {
@@ -188,8 +188,8 @@ const navLinks = [
     min-width: 0;
   }
   .cms-topbar {
-    background: var(--bg-canvas);
-    border-bottom: 1px solid var(--border-hairline);
+    background: var(--bg-canvas, var(--bg-surface, #ffffff));
+    border-bottom: 1px solid var(--border-hairline, #e5e7eb);
     padding: 14px 28px;
     display: flex;
     align-items: center;
@@ -249,17 +249,17 @@ const navLinks = [
     gap: 20px;
   }
   .cms-panel {
-    background: var(--bg-canvas);
-    border: 1px solid var(--border-hairline);
+    background: var(--bg-canvas, var(--bg-surface, #ffffff));
+    border: 1px solid var(--border-hairline, #e5e7eb);
     border-radius: 3px;
     padding: 20px;
   }
   .cms-btn {
     padding: 8px 14px;
     border-radius: 3px;
-    border: 1px solid var(--border-hairline);
-    background: var(--bg-canvas);
-    color: var(--ink-primary);
+    border: 1px solid var(--border-hairline, #e5e7eb);
+    background: var(--bg-canvas, var(--bg-surface, #ffffff));
+    color: var(--ink-primary, #111827);
     font-family: var(--font-display);
     font-size: 14px;
     font-weight: 700;
@@ -269,12 +269,12 @@ const navLinks = [
     gap: 6px;
   }
   .cms-btn-primary {
-    background: var(--brand-emerald);
-    border-color: var(--brand-emerald);
+    background: var(--brand-emerald, var(--accent-crimson, #14532d));
+    border-color: var(--brand-emerald, var(--accent-crimson, #14532d));
     color: #ffffff;
   }
   .cms-btn-primary:hover {
-    background: var(--brand-emerald-deep);
+    background: var(--brand-emerald-deep, var(--accent-crimson-dark, #0f2922));
     color: #ffffff;
   }
   .cms-btn-danger {
