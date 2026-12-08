@@ -55,9 +55,9 @@ const PLACEMENTS = [
           </select>
         </label>
         <label>
-          <span>Target Desk</span>
+          <span>Target Category</span>
           <select name="desk_slug" id="ad-desk">
-            <option value="all">All Desks</option>
+            <option value="all">All Categories</option>
             {desks.map((d) => (<option value={d.slug}>{d.name} ({d.slug})</option>))}
           </select>
         </label>
