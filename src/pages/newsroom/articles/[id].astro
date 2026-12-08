@@ -17,7 +17,7 @@ try {
   desks = deskRes.results || [];
 
   const row = await e.DB.prepare(
-    `SELECT p.id, p.title, p.slug, p.excerpt, p.content, p.status, p.featured_image,
+    `SELECT p.id, p.title, p.slug, p.excerpt, p.content, p.status, p.featured_image, p.published_at, p.created_at,
             (SELECT ct.taxonomy_id FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
              WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category' LIMIT 1) AS desk_id
      FROM ec_posts p
@@ -36,10 +36,15 @@ try {
     } catch {
       imgUrl = rawImg;
     }
+    const dateStr = String(row.published_at || row.created_at || '').slice(0, 10);
+    const [yr, mo, dy] = dateStr.split('-');
+    const slugVal = String(row.slug || '');
+    const viewUrl = yr && mo && dy && slugVal ? `/${yr}/${mo}/${dy}/${slugVal}` : (slugVal ? `/posts/${slugVal}` : '');
     articleData = {
       id: String(row.id),
       title: String(row.title || ''),
-      slug: String(row.slug || ''),
+      slug: slugVal,
+      view_url: viewUrl,
       dek: String(row.excerpt || ''),
       content: portableTextToEditableHtml(String(row.content || '')),
       status: String(row.status || 'published'),

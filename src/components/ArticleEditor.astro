@@ -13,6 +13,7 @@ interface Props {
     id: string;
     title: string;
     slug: string;
+    view_url?: string;
     dek: string;
     content: string;
     status: string;
@@ -54,7 +55,21 @@ const { mode, article, desks } = Astro.props;
         value={article?.slug || ''}
         placeholder="bikaner-men-bhari-barish (खाली छोड़ने पर स्वतः Hinglish बनेगा)"
       />
-      <p id="permalink-preview" class="permalink-preview"></p>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-top:4px;">
+        <p id="permalink-preview" class="permalink-preview" style="margin:0;"></p>
+        {mode === 'edit' && article?.view_url && (
+          <a
+            id="view-live-link"
+            href={article.view_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="cms-btn"
+            style="padding:3px 10px; font-size:12px; text-decoration:none;"
+          >
+            लाइव खबर देखें ↗
+          </a>
+        )}
+      </div>
     </div>
 
     <div>
@@ -174,6 +189,18 @@ const { mode, article, desks } = Astro.props;
       <button type="submit" id="save-btn" class="cms-btn cms-btn-primary" style="justify-content:center;">
         {mode === 'create' ? 'खबर सहेजें / प्रकाशित करें' : 'बदलाव सहेजें'}
       </button>
+      {mode === 'edit' && article?.view_url && (
+        <a
+          id="side-view-live-link"
+          href={article.view_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="cms-btn"
+          style="justify-content:center; text-decoration:none;"
+        >
+          लाइव खबर देखें ↗
+        </a>
+      )}
       <p id="save-msg" class="save-msg"></p>
     </div>
   </aside>
@@ -570,6 +597,11 @@ const { mode, article, desks } = Astro.props;
         if (data.slug) {
           slugInput.value = data.slug;
           updatePermalinkPreview();
+          const liveUrl = `/posts/${data.slug}`;
+          const topLive = document.getElementById('view-live-link');
+          const sideLive = document.getElementById('side-view-live-link');
+          if (topLive) topLive.setAttribute('href', liveUrl);
+          if (sideLive) sideLive.setAttribute('href', liveUrl);
         }
         if (mode === 'create') {
           window.location.href = `/newsroom/articles/${data.id}`;

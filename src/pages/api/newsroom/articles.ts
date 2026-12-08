@@ -158,7 +158,7 @@ export const PATCH: APIRoute = async ({ request }) => {
       .run();
   }
 
-  return jsonResponse({ ok: true, id });
+  return jsonResponse({ ok: true, id, slug });
 };
 
 export const DELETE: APIRoute = async ({ request }) => {
