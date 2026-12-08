@@ -1,0 +1,17 @@
+---
+import NewsroomLayout from '../../../layouts/NewsroomLayout.astro';
+import ArticleEditor from '../../../components/ArticleEditor.astro';
+import { env } from 'cloudflare:workers';
+
+let desks: any[] = [];
+try {
+  const res = await (env as any).DB.prepare(
+    `SELECT id, label AS name, slug FROM taxonomies WHERE name = 'category' ORDER BY sort_order ASC, label ASC`
+  ).all();
+  desks = res.results || [];
+} catch {}
+---
+
+<NewsroomLayout title="नई खबर लिखें" activeNav="compose">
+  <ArticleEditor mode="create" desks={desks} />
+</NewsroomLayout>

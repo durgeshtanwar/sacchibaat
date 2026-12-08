@@ -3,7 +3,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { env } from 'cloudflare:workers';
 import { getBetterAuth, isGoogleAuthConfigured } from '../lib/betterAuth';
 
-const nextPath = Astro.url.searchParams.get('next') || '/_emdash/admin';
+const nextPath = Astro.url.searchParams.get('next') || '/newsroom';
 
 let hasAnyUser = true;
 try {
@@ -88,7 +88,7 @@ const googleEnabled = isGoogleAuthConfigured();
       errEl.hidden = true;
       btn.disabled = true;
       const mode = form.getAttribute('data-mode');
-      const next = form.getAttribute('data-next') || '/_emdash/admin';
+      const next = form.getAttribute('data-next') || '/newsroom';
       const fd = new FormData(form);
       const endpoint = mode === 'signup' ? '/api/auth/sign-up/email' : '/api/auth/sign-in/email';
       const payload = {
@@ -118,7 +118,7 @@ const googleEnabled = isGoogleAuthConfigured();
 
   if (googleBtn) {
     googleBtn.addEventListener('click', async () => {
-      const next = form?.getAttribute('data-next') || '/_emdash/admin';
+      const next = form?.getAttribute('data-next') || '/newsroom';
       const res = await fetch('/api/auth/sign-in/social', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

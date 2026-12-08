@@ -4,7 +4,7 @@ import { getBetterAuth } from './betterAuth';
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname, origin, search } = context.url;
 
-  if (pathname.startsWith('/_emdash/admin')) {
+  if (pathname.startsWith('/_emdash/admin') || pathname.startsWith('/newsroom')) {
     try {
       const auth = getBetterAuth(origin);
       const session = await auth.api.getSession({ headers: context.request.headers });

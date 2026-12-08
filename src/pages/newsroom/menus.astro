@@ -1,0 +1,317 @@
+---
+import NewsroomLayout from '../../layouts/NewsroomLayout.astro';
+import { env } from 'cloudflare:workers';
+import { NEWSROOM_CONFIG } from '../../../newsroom.config';
+
+let items: any[] = [];
+let categories: any[] = [];
+try {
+  const db = (env as any).DB;
+  let menuRow = await db.prepare(`SELECT id FROM _emdash_menus WHERE name = 'primary' LIMIT 1`).first();
+  if (!menuRow?.id) {
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO _emdash_menus (id, name, label, locale) VALUES ('menu-primary', 'primary', 'Primary Navigation', 'en')`
+      )
+      .run();
+    menuRow = { id: 'menu-primary' };
+  }
+
+  const catRes = await db
+    .prepare(`SELECT slug, label FROM taxonomies WHERE name = 'category' ORDER BY sort_order ASC, label ASC`)
+    .all();
+  categories = catRes.results || [];
+
+  let res = await db
+    .prepare(
+      `SELECT id, label, custom_url AS url, sort_order AS position, parent_id
+       FROM _emdash_menu_items
+       WHERE menu_id = ?
+       ORDER BY sort_order ASC, created_at ASC`
+    )
+    .bind(menuRow.id)
+    .all();
+  items = res.results || [];
+
+  // Auto-seed current active header menus if _emdash_menu_items is empty so user can edit them immediately
+  if (items.length === 0) {
+    const deskItems =
+      categories.length > 0
+        ? categories.map((c: any) => ({ label: c.label, url: `/category/${c.slug}` }))
+        : NEWSROOM_CONFIG.desks.map((d) => ({ label: d.name, url: `/category/${d.slug}` }));
+    const defaults = [{ label: 'होम', url: '/' }, ...deskItems];
+    const baseTs = Date.now();
+    for (let i = 0; i < defaults.length; i++) {
+      await db
+        .prepare(
+          `INSERT INTO _emdash_menu_items (id, menu_id, parent_id, label, type, custom_url, sort_order, locale)
+           VALUES (?, ?, NULL, ?, 'custom', ?, ?, 'en')`
+        )
+        .bind(`mi-def-${baseTs}-${i}`, menuRow.id, defaults[i].label, defaults[i].url, i + 1)
+        .run();
+    }
+    res = await db
+      .prepare(
+        `SELECT id, label, custom_url AS url, sort_order AS position, parent_id
+         FROM _emdash_menu_items
+         WHERE menu_id = ?
+         ORDER BY sort_order ASC, created_at ASC`
+      )
+      .bind(menuRow.id)
+      .all();
+    items = res.results || [];
+  }
+} catch {}
+
+const topLevelItems = items.filter((m) => !m.parent_id);
+const itemById = new Map(items.map((m) => [m.id, m]));
+const categoryList =
+  categories.length > 0
+    ? categories
+    : NEWSROOM_CONFIG.desks.map((d) => ({ slug: d.slug, label: d.name }));
+---
+
+<NewsroomLayout title="नेविगेशन मेनू (Header Navigation)" activeNav="menus">
+  <div class="cms-grid-2">
+    <div style="display:grid; gap:16px;">
+      <section class="cms-panel">
+        <h2 style="margin:0 0 10px; font-size:16px;">श्रेणियां व पेज जोड़ें (WordPress Style)</h2>
+        <div class="cat-checklist">
+          <label class="cat-check-item">
+            <input type="checkbox" class="wp-menu-check" data-label="होम" data-url="/" />
+            <span>होम (/)</span>
+          </label>
+          {categoryList.map((c: any) => (
+            <label class="cat-check-item">
+              <input type="checkbox" class="wp-menu-check" data-label={c.label} data-url={`/category/${c.slug}`} />
+              <span>{c.label} (/category/{c.slug})</span>
+            </label>
+          ))}
+        </div>
+        <button type="button" id="bulk-add-btn" class="cms-btn" style="margin-top:10px; width:100%; justify-content:center;">
+          चयनित को मेनू में जोड़ें
+        </button>
+      </section>
+
+      <section class="cms-panel">
+        <h2 id="form-heading" style="margin:0 0 14px; font-size:16px;">कस्टम लिंक जोड़ें / संपादित करें</h2>
+        <form id="menu-form" style="display:grid; gap:12px;">
+          <input id="m-id" type="hidden" value="" />
+          <div>
+            <label class="cms-label" for="m-label">लेबल (Label) *</label>
+            <input id="m-label" class="cms-input" type="text" required placeholder="जैसे: बीकानेर" />
+          </div>
+          <div>
+            <label class="cms-label" for="m-url">लिंक (URL) *</label>
+            <input id="m-url" class="cms-input" type="text" required placeholder="जैसे: /category/bikaner" />
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div>
+              <label class="cms-label" for="m-pos">क्रम (Order)</label>
+              <input id="m-pos" class="cms-input" type="number" value={items.length + 1} />
+            </div>
+            <div>
+              <label class="cms-label" for="m-parent">पैरेंट आइटम (Sub-menu)</label>
+              <select id="m-parent" class="cms-input">
+                <option value="">— टॉप लेवल —</option>
+                {topLevelItems.map((m) => (
+                  <option value={m.id}>{m.label}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="m-submit" type="submit" class="cms-btn cms-btn-primary">मेनू में जोड़ें</button>
+            <button id="m-cancel" type="button" class="cms-btn" style="display:none;">रद्द करें</button>
+          </div>
+          <p id="m-error" style="display:none; color:#b91c1c; font-size:13px; margin:0;"></p>
+        </form>
+      </section>
+    </div>
+
+    <section class="cms-panel">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+        <h2 style="margin:0; font-size:18px;">हेडर नेविगेशन आइटम ({items.length})</h2>
+        <button type="button" id="reset-defaults-btn" class="cms-btn" style="font-size:12px;">डिफ़ॉल्ट मेनू रीसेट करें</button>
+      </div>
+      <div style="display:grid; gap:10px;">
+        {items.length === 0 ? (
+          <p style="color:var(--ink-muted); margin:0;">कोई मेनू आइटम नहीं है।</p>
+        ) : (
+          items.map((m, idx) => {
+            const parent = m.parent_id ? itemById.get(m.parent_id) : null;
+            return (
+              <div class:list={['item-row', { 'is-child': Boolean(parent) }]}>
+                <div style="min-width:0;">
+                  <strong>{m.position}. {m.label}</strong>
+                  {parent && <span class="parent-badge">↳ {parent.label}</span>}
+                  <span class="slug-text">{m.url}</span>
+                </div>
+                <div class="item-actions">
+                  <button type="button" class="cms-btn move-menu" data-id={m.id} data-dir="up" disabled={idx === 0} title="ऊपर ले जाएं">↑</button>
+                  <button type="button" class="cms-btn move-menu" data-id={m.id} data-dir="down" disabled={idx === items.length - 1} title="नीचे ले जाएं">↓</button>
+                  <button
+                    type="button"
+                    class="cms-btn edit-menu"
+                    data-id={m.id}
+                    data-label={m.label}
+                    data-url={m.url}
+                    data-pos={m.position}
+                    data-parent={m.parent_id || ''}
+                  >
+                    संपादित करें
+                  </button>
+                  <button type="button" class="cms-btn cms-btn-danger del-menu" data-id={m.id}>हटाएं</button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </section>
+  </div>
+</NewsroomLayout>
+
+<script is:inline>
+  (function () {
+    const form = document.getElementById('menu-form');
+    const idInput = document.getElementById('m-id');
+    const labelInput = document.getElementById('m-label');
+    const urlInput = document.getElementById('m-url');
+    const posInput = document.getElementById('m-pos');
+    const parentInput = document.getElementById('m-parent');
+    const heading = document.getElementById('form-heading');
+    const submitBtn = document.getElementById('m-submit');
+    const cancelBtn = document.getElementById('m-cancel');
+    const errEl = document.getElementById('m-error');
+
+    function showError(msg) {
+      if (!errEl) return;
+      errEl.textContent = msg;
+      errEl.style.display = 'block';
+    }
+
+    function resetForm() {
+      idInput.value = '';
+      labelInput.value = '';
+      urlInput.value = '';
+      parentInput.value = '';
+      heading.textContent = 'कस्टम लिंक जोड़ें / संपादित करें';
+      submitBtn.textContent = 'मेनू में जोड़ें';
+      cancelBtn.style.display = 'none';
+      if (errEl) errEl.style.display = 'none';
+    }
+
+    document.getElementById('bulk-add-btn')?.addEventListener('click', async () => {
+      const checked = Array.from(document.querySelectorAll('.wp-menu-check:checked')).map((el) => ({
+        label: el.dataset.label,
+        url: el.dataset.url,
+      }));
+      if (checked.length === 0) return;
+      const res = await fetch('/api/newsroom/menus', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'bulk_add', items: checked }),
+      });
+      if ((await res.json()).ok) window.location.reload();
+    });
+
+    document.getElementById('reset-defaults-btn')?.addEventListener('click', async () => {
+      if (!confirm('क्या आप हेडर मेनू को डिफ़ॉल्ट श्रेणियों पर रीसेट करना चाहते हैं?')) return;
+      const res = await fetch('/api/newsroom/menus', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reset_defaults' }),
+      });
+      if ((await res.json()).ok) window.location.reload();
+    });
+
+    document.querySelectorAll('.move-menu').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const res = await fetch('/api/newsroom/menus', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'move', id: btn.dataset.id, direction: btn.dataset.dir }),
+        });
+        if ((await res.json()).ok) window.location.reload();
+      });
+    });
+
+    document.querySelectorAll('.edit-menu').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        idInput.value = btn.dataset.id || '';
+        labelInput.value = btn.dataset.label || '';
+        urlInput.value = btn.dataset.url || '';
+        posInput.value = btn.dataset.pos || '1';
+        parentInput.value = btn.dataset.parent || '';
+        heading.textContent = 'मेनू आइटम संपादित करें';
+        submitBtn.textContent = 'अपडेट करें';
+        cancelBtn.style.display = 'inline-flex';
+        if (errEl) errEl.style.display = 'none';
+        labelInput.focus();
+      });
+    });
+
+    cancelBtn?.addEventListener('click', resetForm);
+
+    form?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (errEl) errEl.style.display = 'none';
+      const id = idInput.value.trim();
+      const method = id ? 'PATCH' : 'POST';
+      try {
+        const res = await fetch('/api/newsroom/menus', {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...(id ? { id } : {}),
+            label: labelInput.value.trim(),
+            url: urlInput.value.trim(),
+            position: Number(posInput.value || 1),
+            parent_id: parentInput.value.trim() || null,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          showError(data.error || 'सेव करने में त्रुटि हुई');
+          return;
+        }
+        window.location.reload();
+      } catch {
+        showError('नेटवर्क त्रुटि: मेनू सेव नहीं हो सका');
+      }
+    });
+
+    document.querySelectorAll('.del-menu').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          const res = await fetch('/api/newsroom/menus', {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: btn.dataset.id }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            showError(data.error || 'हटाने में त्रुटि हुई');
+            return;
+          }
+          window.location.reload();
+        } catch {
+          showError('नेटवर्क त्रुटि: आइटम नहीं हटाया जा सका');
+        }
+      });
+    });
+  })();
+</script>
+
+<style>
+  .cms-grid-2 { display: grid; grid-template-columns: 1fr 1.4fr; gap: 20px; align-items: start; }
+  .cat-checklist { display: grid; gap: 6px; max-height: 220px; overflow-y: auto; border: 1px solid var(--border-hairline); padding: 8px 10px; border-radius: 3px; }
+  .cat-check-item { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+  .item-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--border-hairline); border-radius: 3px; }
+  .item-row.is-child { margin-left: 20px; background: var(--surface-muted, #f9fafb); }
+  .item-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .slug-text { font-size: 12px; color: var(--ink-muted); margin-left: 8px; }
+  .parent-badge { font-size: 11px; color: var(--ink-muted); background: #f3f4f6; padding: 2px 6px; border-radius: 3px; margin-left: 6px; }
+  @media (max-width: 900px) { .cms-grid-2 { grid-template-columns: 1fr; } }
+</style>

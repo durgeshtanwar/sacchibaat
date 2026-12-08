@@ -1,9 +1,11 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { compressToWebpBuffer } from './lib/compress-image.mjs';
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -12,52 +14,24 @@ const WORK_DIR = path.join(SITE_DIR, '.wrangler', 'wp-migration');
 const SQL_DIR = path.join(WORK_DIR, 'sql');
 const STATE_FILE = path.join(WORK_DIR, 'state.json');
 
-const WP_BASE = 'https://sacchibaat.in/wp-json/wp/v2';
-const D1_NAME = 'sacchi-baat-db';
-const R2_BUCKET = 'sacchi-baat-media';
+function getArg(name, fallback = '') {
+  const found = process.argv.find((a) => a.startsWith(`--${name}=`));
+  return found ? found.slice(name.length + 3) : fallback;
+}
 
-const DESKS = [
-  { id: 'desk-bikaner', slug: 'bikaner', label: 'बीकानेर', sort: 1 },
-  { id: 'desk-rajasthan', slug: 'rajasthan', label: 'राजस्थान', sort: 2 },
-  { id: 'desk-politics', slug: 'bikaner-politics', label: 'राजनीति', sort: 3 },
-  { id: 'desk-dharma', slug: 'bikaner-dharma', label: 'धर्म', sort: 4 },
-  { id: 'desk-business', slug: 'bikaner-business', label: 'व्यापार', sort: 5 },
-  { id: 'desk-sports', slug: 'bikaner-sports', label: 'खेल', sort: 6 },
-  { id: 'desk-tech', slug: 'science-tech', label: 'टेक & शिक्षा', sort: 7 },
-  { id: 'desk-lifestyle', slug: 'lifestyle', label: 'भारत & अन्य', sort: 8 },
-];
+const WP_ORIGIN = getArg('wp-url').replace(/\/+$/, '');
+const D1_NAME = getArg('d1');
+const R2_BUCKET = getArg('r2');
+const WP_AFTER = getArg('after', '');
+const SKIP_MEDIA = process.argv.includes('--skip-media');
 
-const CAT_TO_DESK_ID = {
-  56: 'desk-bikaner',
-  1: 'desk-bikaner',
-  61: 'desk-rajasthan',
-  73: 'desk-rajasthan',
-  74: 'desk-rajasthan',
-  75: 'desk-rajasthan',
-  76: 'desk-rajasthan',
-  590: 'desk-rajasthan',
-  57: 'desk-politics',
-  85: 'desk-politics',
-  190: 'desk-politics',
-  60: 'desk-dharma',
-  59: 'desk-business',
-  83: 'desk-business',
-  219: 'desk-business',
-  58: 'desk-sports',
-  62: 'desk-sports',
-  68: 'desk-sports',
-  70: 'desk-sports',
-  71: 'desk-sports',
-  64: 'desk-tech',
-  65: 'desk-tech',
-  209: 'desk-tech',
-  63: 'desk-lifestyle',
-  110: 'desk-lifestyle',
-  86: 'desk-lifestyle',
-};
+if (!WP_ORIGIN || !D1_NAME || !R2_BUCKET) {
+  console.error('Usage: node scripts/migrate-wp.mjs --wp-url=https://example.com --d1=<db-name> --r2=<bucket-name> [--skip-media]');
+  process.exit(1);
+}
 
-const UA =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const WP_BASE = `${WP_ORIGIN}/wp-json/wp/v2`;
+const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36';
 
 function sqlStr(val) {
   if (val === null || val === undefined) return 'NULL';
@@ -86,36 +60,91 @@ function decodeEntities(str = '') {
     .trim();
 }
 
-function stripHtml(html = '') {
-  return decodeEntities(html.replace(/<[^>]+>/g, ' '));
+function stripTags(html = '') {
+  return decodeEntities(html.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ''))
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
-function resolveDeskId(catIds = []) {
-  for (const id of catIds) {
-    if (CAT_TO_DESK_ID[id] && id !== 1) return CAT_TO_DESK_ID[id];
+let keyCounter = 0;
+function nextKey(prefix = 'k') {
+  keyCounter += 1;
+  return `${prefix}${keyCounter.toString(36)}`;
+}
+
+function htmlToPortableText(html = '') {
+  const blocks = [];
+  const tokenRegex =
+    /<(h[1-6]|blockquote|p|li|figure)[^>]*>([\s\S]*?)<\/\1>|<img[^>]+src=["']([^"']+)["'][^>]*>/gi;
+  let lastIndex = 0;
+  let m;
+
+  const pushTextBlock = (text, style = 'normal', listItem = null) => {
+    const clean = text.trim();
+    if (!clean) return;
+    const block = {
+      _type: 'block',
+      _key: nextKey('b'),
+      style,
+      markDefs: [],
+      children: [{ _type: 'span', _key: nextKey('s'), text: clean, marks: [] }],
+    };
+    if (listItem) {
+      block.listItem = listItem;
+      block.level = 1;
+    }
+    blocks.push(block);
+  };
+
+  const pushImageBlock = (url) => {
+    if (!url) return;
+    blocks.push({ _type: 'image', _key: nextKey('i'), asset: { _type: 'reference', _ref: '', url } });
+  };
+
+  while ((m = tokenRegex.exec(html)) !== null) {
+    if (m.index > lastIndex) {
+      const gap = stripTags(html.slice(lastIndex, m.index));
+      if (gap) pushTextBlock(gap, 'normal');
+    }
+    lastIndex = tokenRegex.lastIndex;
+    if (m[3]) {
+      pushImageBlock(m[3]);
+      continue;
+    }
+    const tag = m[1].toLowerCase();
+    const inner = m[2];
+    const imgMatches = [...inner.matchAll(/<img[^>]+src=["']([^"']+)["'][^>]*>/gi)];
+    const textContent = stripTags(inner);
+    if (tag === 'h1' || tag === 'h2') pushTextBlock(textContent, 'h2');
+    else if (tag.startsWith('h')) pushTextBlock(textContent, 'h3');
+    else if (tag === 'blockquote') pushTextBlock(textContent, 'blockquote');
+    else if (tag === 'li') pushTextBlock(textContent, 'normal', 'bullet');
+    else pushTextBlock(textContent, 'normal');
+    for (const im of imgMatches) pushImageBlock(im[1]);
   }
-  for (const id of catIds) {
-    if (CAT_TO_DESK_ID[id]) return CAT_TO_DESK_ID[id];
+  if (lastIndex < html.length) {
+    const tail = stripTags(html.slice(lastIndex));
+    if (tail) pushTextBlock(tail, 'normal');
   }
-  return 'desk-bikaner';
+  if (blocks.length === 0) pushTextBlock('', 'normal');
+  return blocks;
 }
 
 function extractStorageKey(sourceUrl = '') {
   const m = sourceUrl.match(/\/wp-content\/uploads\/(.+?)(?:\?.*)?$/i);
   if (m) return decodeURIComponent(m[1]).replace(/^\/+/, '');
   try {
-    const u = new URL(sourceUrl);
-    return path.basename(u.pathname) || 'unknown.bin';
+    return path.basename(new URL(sourceUrl).pathname) || 'unknown.bin';
   } catch {
     return 'unknown.bin';
   }
 }
 
 function rewriteBodyUrls(html = '') {
-  return html.replace(
-    /https?:\/\/(?:www\.)?sacchibaat\.in\/wp-content\/uploads\/([^\s"'<>]+)/gi,
-    (_, rel) => `/_emdash/api/media/file/${rel}`
-  );
+  const host = new URL(WP_ORIGIN).hostname.replace(/^www\./, '').replace(/\./g, '\\.');
+  const rx = new RegExp(`https?://(?:www\\.)?${host}/wp-content/uploads/([^\\s"'<>]+)`, 'gi');
+  return html.replace(rx, (_, rel) => `/_emdash/api/media/file/${rel}`);
 }
 
 async function fetchWithRetry(url, { asJson = true, retries = 4 } = {}) {
@@ -123,28 +152,27 @@ async function fetchWithRetry(url, { asJson = true, retries = 4 } = {}) {
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
       const res = await fetch(url, { headers: { 'User-Agent': UA } });
-      if (res.status === 429 || res.status >= 500) {
-        throw new Error(`HTTP ${res.status}`);
-      }
+      if (res.status === 429 || res.status >= 500) throw new Error(`HTTP ${res.status}`);
       if (!res.ok) {
         const err = new Error(`HTTP ${res.status} for ${url}`);
         err.noRetry = res.status === 404 || res.status === 403;
         throw err;
       }
       if (asJson) {
-        const totalPages = Number(res.headers.get('X-WP-TotalPages') || '1');
-        const total = Number(res.headers.get('X-WP-Total') || '0');
-        const data = await res.json();
-        return { data, totalPages, total };
+        return {
+          data: await res.json(),
+          totalPages: Number(res.headers.get('X-WP-TotalPages') || '1'),
+          total: Number(res.headers.get('X-WP-Total') || '0'),
+        };
       }
-      const buf = Buffer.from(await res.arrayBuffer());
-      const contentType = res.headers.get('content-type') || 'application/octet-stream';
-      return { buf, contentType };
+      return {
+        buf: Buffer.from(await res.arrayBuffer()),
+        contentType: res.headers.get('content-type') || 'application/octet-stream',
+      };
     } catch (err) {
       lastErr = err;
       if (err.noRetry || attempt === retries) break;
-      const waitMs = 800 * Math.pow(2, attempt - 1);
-      await new Promise((r) => setTimeout(r, waitMs));
+      await new Promise((r) => setTimeout(r, 800 * Math.pow(2, attempt - 1)));
     }
   }
   throw lastErr;
@@ -157,236 +185,163 @@ async function fetchAllPages(endpointPath, label) {
   for (let page = 2; page <= first.totalPages; page++) {
     const res = await fetchWithRetry(`${WP_BASE}${endpointPath}&page=${page}`);
     all.push(...res.data);
-    if (page % 5 === 0 || page === first.totalPages) {
-      console.log(`[${label}] Fetched page ${page}/${first.totalPages} (${all.length} items)`);
-    }
   }
   return all;
 }
 
-async function runD1File(filePath) {
-  await execFileAsync(
-    'npx',
-    ['wrangler', 'd1', 'execute', D1_NAME, '--remote', '--file', filePath],
-    { cwd: SITE_DIR, maxBuffer: 20 * 1024 * 1024 }
-  );
-}
-
-async function executeSqlBatches(prefix, statements, batchSize = 100) {
+async function executeSqlBatches(prefix, statements, batchSize = 50) {
   for (let i = 0; i < statements.length; i += batchSize) {
     const chunk = statements.slice(i, i + batchSize);
     const batchNum = Math.floor(i / batchSize) + 1;
-    const totalBatches = Math.ceil(statements.length / batchSize);
     const file = path.join(SQL_DIR, `${prefix}-${String(batchNum).padStart(3, '0')}.sql`);
     await fs.writeFile(file, chunk.join('\n') + '\n', 'utf-8');
-    await runD1File(file);
-    console.log(`[D1:${prefix}] Executed batch ${batchNum}/${totalBatches} (${chunk.length} stmts)`);
-  }
-}
-
-async function uploadToR2(storageKey, buf, mimeType) {
-  const tmpFile = path.join(os.tmpdir(), `sb-${Date.now()}-${Math.random().toString(36).slice(2)}`);
-  await fs.writeFile(tmpFile, buf);
-  try {
     await execFileAsync(
       'npx',
-      [
-        'wrangler',
-        'r2',
-        'object',
-        'put',
-        `${R2_BUCKET}/${storageKey}`,
-        '--file',
-        tmpFile,
-        '--content-type',
-        mimeType || 'application/octet-stream',
-        '--remote',
-      ],
-      { cwd: SITE_DIR, maxBuffer: 10 * 1024 * 1024 }
+      ['wrangler', 'd1', 'execute', D1_NAME, '--remote', '--file', file],
+      { cwd: SITE_DIR, maxBuffer: 20 * 1024 * 1024 }
     );
-  } finally {
-    await fs.unlink(tmpFile).catch(() => {});
+    console.log(`[D1:${prefix}] Batch ${batchNum}/${Math.ceil(statements.length / batchSize)}`);
   }
-}
-
-async function loadState() {
-  try {
-    return JSON.parse(await fs.readFile(STATE_FILE, 'utf-8'));
-  } catch {
-    return { uploadedKeys: {} };
-  }
-}
-
-async function saveState(state) {
-  await fs.writeFile(STATE_FILE, JSON.stringify(state), 'utf-8');
 }
 
 async function main() {
-  const skipMedia = process.argv.includes('--skip-media');
   await fs.mkdir(SQL_DIR, { recursive: true });
-  const state = await loadState();
+  let state = { uploadedKeys: {}, uploadedMeta: {} };
+  try { state = JSON.parse(await fs.readFile(STATE_FILE, 'utf-8')); } catch {}
+  state.uploadedMeta = state.uploadedMeta || {};
 
-  // 1. Fetch all posts with _embed & all media
-  console.log('=== Step 1: Fetching WP posts & media ===');
-  const [posts, mediaItems] = await Promise.all([
-    fetchAllPages('/posts?per_page=100&_embed', 'posts'),
-    fetchAllPages('/media?per_page=100', 'media'),
+  const postsQuery = WP_AFTER
+    ? `/posts?per_page=100&_embed&after=${encodeURIComponent(WP_AFTER)}`
+    : '/posts?per_page=100&_embed';
+
+  const [posts, categories] = await Promise.all([
+    fetchAllPages(postsQuery, 'posts'),
+    fetchAllPages('/categories?per_page=100', 'categories'),
   ]);
-  console.log(`Total fetched: ${posts.length} posts, ${mediaItems.length} media items.`);
 
-  // 2. Desks (8 canonical)
-  const deskStmts = DESKS.map(
-    (d) =>
-      `INSERT OR REPLACE INTO taxonomies (id, name, slug, label, locale, sort_order) VALUES (${sqlStr(d.id)}, 'category', ${sqlStr(d.slug)}, ${sqlStr(d.label)}, 'hi', ${d.sort});`
+  let mediaItems = [];
+  if (WP_AFTER) {
+    const mediaMap = new Map();
+    for (const p of posts) {
+      const fm = p._embedded?.['wp:featuredmedia']?.[0];
+      if (fm?.id && fm?.source_url) mediaMap.set(fm.source_url, fm);
+      const html = String(p.content?.rendered || '');
+      for (const m of html.matchAll(/<img[^>]+src=["']([^"']+)["'][^>]*>/gi)) {
+        const src = m[1];
+        if (src && src.includes('/wp-content/uploads/') && !mediaMap.has(src)) {
+          mediaMap.set(src, { id: `inline-${mediaMap.size}`, source_url: src, mime_type: 'image/jpeg', alt_text: '' });
+        }
+      }
+    }
+    mediaItems = [...mediaMap.values()];
+    console.log(`[media] Scoped to ${mediaItems.length} featured + inline images for ${posts.length} posts.`);
+  } else {
+    mediaItems = await fetchAllPages('/media?per_page=100', 'media');
+  }
+
+  const cleanCats = categories.filter((c) => Number(c.count || 0) > 0 && !/casino|slotsgem|spiele/i.test(c.slug || ''));
+  const deskStmts = cleanCats.map((c, idx) =>
+    `INSERT OR REPLACE INTO taxonomies (id, name, slug, label, locale, translation_group, sort_order) VALUES (${sqlStr('wp-cat-' + c.id)}, 'category', ${sqlStr(decodeURIComponent(c.slug))}, ${sqlStr(decodeEntities(c.name))}, 'hi', ${sqlStr('wp-cat-' + c.id)}, ${idx + 1});`
   );
-  await executeSqlBatches('desks', deskStmts, 50);
+  if (deskStmts.length > 0) await executeSqlBatches('desks', deskStmts, 50);
 
-  // 3. Authors from _embedded.author
   const authorMap = new Map();
-  const mediaById = new Map(mediaQueue.map((m) => [m.id, m]));
-
   for (const p of posts) {
     const a = p._embedded?.author?.[0];
-    if (a && a.id) {
-      authorMap.set(a.id, {
-        id: `wp-author-${a.id}`,
-        slug: String(a.slug || `author-${a.id}`),
-        name: String(a.name || 'Mahesh Bhadani'),
-        bio: String(a.description || ''),
-      });
+    if (a?.id) {
+      authorMap.set(a.id, { id: `wp-author-${a.id}`, slug: String(a.slug || `author-${a.id}`), name: String(a.name || 'Editorial Desk') });
     }
-  }
-  if (!authorMap.has(2)) {
-    authorMap.set(2, {
-      id: 'wp-author-2',
-      slug: 'mahesh',
-      name: 'Mahesh Bhadani',
-      bio: '',
-    });
   }
   const authorStmts = [...authorMap.values()].map(
-    (a) =>
-      `INSERT OR REPLACE INTO _emdash_bylines (id, slug, display_name, bio, is_guest, locale) VALUES (${sqlStr(a.id)}, ${sqlStr(a.slug)}, ${sqlStr(a.name)}, ${sqlStr(a.bio)}, 0, 'hi');`
+    (a) => `INSERT OR REPLACE INTO _emdash_bylines (id, slug, display_name, bio, is_guest, locale) VALUES (${sqlStr(a.id)}, ${sqlStr(a.slug)}, ${sqlStr(a.name)}, '', 0, 'hi');`
   );
-  await executeSqlBatches('authors', authorStmts, 50);
+  if (authorStmts.length > 0) await executeSqlBatches('authors', authorStmts, 50);
 
-  // 4. Media download + R2 upload + D1 media table
-  const mediaQueue = [];
-  const seenKeys = new Set();
-  for (const m of mediaItems) {
-    const sourceUrl = String(m.source_url || '');
-    if (!sourceUrl) continue;
-    const storageKey = extractStorageKey(sourceUrl);
-    seenKeys.add(storageKey);
-    mediaQueue.push({
-      id: `wp-media-${m.id}`,
-      filename: path.basename(storageKey),
-      mime_type: String(m.mime_type || 'image/jpeg'),
-      width: m.media_details?.width ?? null,
-      height: m.media_details?.height ?? null,
-      alt: decodeEntities(m.alt_text || ''),
-      caption: stripHtml(m.caption?.rendered || ''),
-      storage_key: storageKey,
-      source_url: sourceUrl,
-      created_at: String(m.date_gmt || new Date().toISOString()),
-    });
-  }
-
-  // Also discover any inline upload URLs in posts not in /media
-  const mediaById = new Map(mediaQueue.map((m) => [m.id, m]));
-
-  for (const p of posts) {
-    const html = String(p.content?.rendered || '');
-    const matches = html.matchAll(/https?:\/\/(?:www\.)?sacchibaat\.in\/wp-content\/uploads\/([^\s"'<>]+)/gi);
-    for (const match of matches) {
-      const storageKey = decodeURIComponent(match[1]);
-      if (!seenKeys.has(storageKey)) {
-        seenKeys.add(storageKey);
-        mediaQueue.push({
-          id: `wp-inline-${Buffer.from(storageKey).toString('hex').slice(0, 16)}`,
-          filename: path.basename(storageKey),
-          mime_type: storageKey.endsWith('.png') ? 'image/png' : storageKey.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg',
-          width: null,
-          height: null,
-          alt: '',
-          caption: '',
-          storage_key: storageKey,
-          source_url: `https://sacchibaat.in/wp-content/uploads/${match[1]}`,
-          created_at: String(p.date_gmt || new Date().toISOString()),
-        });
-      }
-    }
-  }
-
-  console.log(`Total media items to sync to R2 & D1: ${mediaQueue.length}`);
-  if (!skipMedia) {
+  if (!SKIP_MEDIA) {
     let idx = 0;
-    let uploaded = 0;
-    let failed = 0;
-    const CONCURRENCY = 8;
-
-    async function worker() {
-      while (idx < mediaQueue.length) {
-        const current = idx++;
-        const item = mediaQueue[current];
-        if (state.uploadedKeys[item.storage_key]) {
-          item.size = state.uploadedKeys[item.storage_key];
-          continue;
-        }
+    const worker = async () => {
+      while (idx < mediaItems.length) {
+        const m = mediaItems[idx++];
+        const key = extractStorageKey(m.source_url);
+        if (!m.source_url || state.uploadedKeys[key]) continue;
         try {
-          const { buf, contentType } = await fetchWithRetry(item.source_url, { asJson: false, retries: 3 });
-          item.size = buf.byteLength;
-          await uploadToR2(item.storage_key, buf, item.mime_type || contentType);
-          state.uploadedKeys[item.storage_key] = buf.byteLength;
-          uploaded++;
-          if (uploaded % 25 === 0) {
-            await saveState(state);
-            console.log(`[R2] Uploaded ${uploaded} new (${current + 1}/${mediaQueue.length} processed, ${failed} failed)`);
+          const { buf, contentType } = await fetchWithRetry(m.source_url, { asJson: false, retries: 3 });
+          const opt = await compressToWebpBuffer(buf, key, m.mime_type || contentType);
+          const tmp = path.join(os.tmpdir(), `wp-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+          await fs.writeFile(tmp, opt.buf);
+          try {
+            await execFileAsync('npx', ['wrangler', 'r2', 'object', 'put', `${R2_BUCKET}/${opt.key}`, '--file', tmp, '--content-type', opt.mimeType, '--remote'], { cwd: SITE_DIR });
+            state.uploadedKeys[key] = opt.finalBytes;
+            state.uploadedKeys[opt.key] = opt.finalBytes;
+            state.uploadedMeta[key] = { key: opt.key, mimeType: opt.mimeType, size: opt.finalBytes };
+          } finally {
+            await fs.unlink(tmp).catch(() => {});
           }
         } catch (err) {
-          failed++;
-          console.warn(`[R2] Skip ${item.source_url}: ${err.message}`);
+          console.warn(`[R2] Skip ${m.source_url}: ${err.message}`);
         }
       }
-    }
-
-    await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
-    await saveState(state);
-    console.log(`[R2] Sync complete. New uploads: ${uploaded}, Failed/skipped: ${failed}`);
+    };
+    await Promise.all(Array.from({ length: 8 }, () => worker()));
+    await fs.writeFile(STATE_FILE, JSON.stringify(state), 'utf-8');
   }
 
-  const mediaStmts = mediaQueue
-    .filter((m) => state.uploadedKeys[m.storage_key] || m.size)
-    .map(
-      (m) =>
-        `INSERT OR REPLACE INTO media (id, filename, mime_type, size, width, height, alt, caption, storage_key, status, created_at) VALUES (${sqlStr(m.id)}, ${sqlStr(m.filename)}, ${sqlStr(m.mime_type)}, ${Number(state.uploadedKeys[m.storage_key] || m.size || 0)}, ${m.width ?? 'NULL'}, ${m.height ?? 'NULL'}, ${sqlStr(m.alt)}, ${sqlStr(m.caption)}, ${sqlStr(m.storage_key)}, 'ready', ${sqlStr(m.created_at)});`
-    );
-  if (mediaStmts.length > 0) {
-    await executeSqlBatches('media', mediaStmts, 100);
-  }
+  const mediaStmts = mediaItems
+    .filter((m) => state.uploadedKeys[extractStorageKey(m.source_url)])
+    .map((m) => {
+      const origKey = extractStorageKey(m.source_url);
+      const meta = state.uploadedMeta[origKey] || { key: origKey, mimeType: m.mime_type || 'image/jpeg', size: Number(state.uploadedKeys[origKey]) };
+      const id = String(m.id).startsWith('inline-')
+        ? `wp-inline-${crypto.createHash('sha256').update(meta.key).digest('hex').slice(0, 24)}`
+        : `wp-media-${m.id}`;
+      return `INSERT OR REPLACE INTO media (id, filename, mime_type, size, alt, storage_key, status, created_at) VALUES (${sqlStr(id)}, ${sqlStr(path.basename(meta.key))}, ${sqlStr(meta.mimeType)}, ${Number(meta.size)}, ${sqlStr(decodeEntities(m.alt_text || ''))}, ${sqlStr(meta.key)}, 'ready', ${sqlStr(m.date_gmt || new Date().toISOString())});`;
+    });
+  if (mediaStmts.length > 0) await executeSqlBatches('media', mediaStmts, 100);
 
-  // 5. Normalized Tags + Posts + Relations
-  const tagMap = new Map();
+  const mediaById = new Map(
+    mediaItems
+      .filter((m) => state.uploadedKeys[extractStorageKey(m.source_url)])
+      .map((m) => {
+        const origKey = extractStorageKey(m.source_url);
+        const meta = state.uploadedMeta[origKey] || { key: origKey, mimeType: m.mime_type || 'image/jpeg', size: Number(state.uploadedKeys[origKey]) };
+        return [
+          `wp-media-${m.id}`,
+          {
+            id: `wp-media-${m.id}`,
+            storage_key: meta.key,
+            filename: path.basename(meta.key),
+            mime_type: meta.mimeType,
+            alt: decodeEntities(m.alt_text || ''),
+          },
+        ];
+      })
+  );
   const postStmts = [];
-  const taxLinkStmts = [];
-  const bylineLinkStmts = [];
-
-  const mediaById = new Map(mediaQueue.map((m) => [m.id, m]));
+  const taxLinks = [];
+  const bylineLinks = [];
 
   for (const p of posts) {
     const entryId = `wp-post-${p.id}`;
-    const title = decodeEntities(p.title?.rendered || '');
-    const slug = String(p.slug || `post-${p.id}`);
-    const excerpt = stripHtml(p.excerpt?.rendered || '');
-    const rewrittenHtml = rewriteBodyUrls(String(p.content?.rendered || ''));
-    const contentJson = JSON.stringify({
-      type: 'html',
-      html: rewrittenHtml,
-      legacy_wp_id: Number(p.id),
-      legacy_permalink: String(p.link || ''),
-    });
-    const featuredMediaId = p.featured_media ? `wp-media-${p.featured_media}` : null;
-    const featuredMedia = featuredMediaId ? mediaById.get(featuredMediaId) : null;
+    const ptRaw = htmlToPortableText(rewriteBodyUrls(String(p.content?.rendered || '')));
+    const pt = SKIP_MEDIA
+      ? ptRaw
+      : ptRaw
+          .map((b) => {
+            if (b?._type !== 'image') return b;
+            const u = b.asset?.url || '';
+            if (!u.startsWith('/_emdash/api/media/file/')) return null;
+            const origKey = decodeURIComponent(u.replace('/_emdash/api/media/file/', '')).replace(/^\/+/, '');
+            const meta = state.uploadedMeta[origKey];
+            if (meta?.key) {
+              b.asset.url = `/_emdash/api/media/file/${meta.key}`;
+              return b;
+            }
+            return state.uploadedKeys[origKey] ? b : null;
+          })
+          .filter(Boolean);
+    const bylineId = p.author ? `wp-author-${p.author}` : [...authorMap.values()][0]?.id ?? 'wp-author-1';
+    const featuredId = p.featured_media ? `wp-media-${p.featured_media}` : null;
+    const featuredMedia = featuredId ? mediaById.get(featuredId) : null;
     const featuredImageJson = featuredMedia
       ? JSON.stringify({
           id: featuredMedia.id,
@@ -400,51 +355,20 @@ async function main() {
           storageKey: featuredMedia.storage_key,
         })
       : null;
-    const bylineId = p.author ? `wp-author-${p.author}` : 'wp-author-2';
-    const pub = String(p.date || '2026-12-03T00:00:00');
-    const mod = String(p.modified || pub);
-
     postStmts.push(
-      `INSERT OR REPLACE INTO ec_posts (id, slug, status, primary_byline_id, created_at, updated_at, published_at, locale, translation_group, title, featured_image, content, excerpt) VALUES (${sqlStr(entryId)}, ${sqlStr(slug)}, 'published', ${sqlStr(bylineId)}, ${sqlStr(pub)}, ${sqlStr(mod)}, ${sqlStr(pub)}, 'hi', ${sqlStr(entryId)}, ${sqlStr(title)}, ${sqlStr(featuredImageJson)}, ${sqlStr(contentJson)}, ${sqlStr(excerpt)});`
+      `INSERT OR REPLACE INTO ec_posts (id, slug, status, primary_byline_id, created_at, updated_at, published_at, locale, translation_group, title, featured_image, content, excerpt) VALUES (${sqlStr(entryId)}, ${sqlStr(p.slug)}, 'published', ${sqlStr(bylineId)}, ${sqlStr(p.date)}, ${sqlStr(p.modified || p.date)}, ${sqlStr(p.date)}, 'hi', ${sqlStr(entryId)}, ${sqlStr(decodeEntities(p.title?.rendered || ''))}, ${sqlStr(featuredImageJson)}, ${sqlStr(JSON.stringify(pt))}, ${sqlStr(stripTags(p.excerpt?.rendered || ''))});`
     );
-
-    const deskId = resolveDeskId(p.categories || []);
-    taxLinkStmts.push(
-      `INSERT OR REPLACE INTO content_taxonomies (collection, entry_id, taxonomy_id, status) VALUES ('posts', ${sqlStr(entryId)}, ${sqlStr(deskId)}, 'published');`
-    );
-
-    bylineLinkStmts.push(
-      `INSERT OR REPLACE INTO _emdash_content_bylines (id, collection_slug, content_id, byline_id, sort_order) VALUES (${sqlStr('bl-' + entryId)}, 'posts', ${sqlStr(entryId)}, ${sqlStr(bylineId)}, 0);`
-    );
-
-    const termGroups = p._embedded?.['wp:term'] || [];
-    const tagGroup = termGroups.find((g) => Array.isArray(g) && g[0]?.taxonomy === 'post_tag') || [];
-    for (const t of tagGroup) {
-      const tLabel = decodeEntities(t.name || '').replace(/^#+/, '').trim();
-      const tSlug = String(t.slug || '').trim();
-      if (tLabel.length > 0 && tLabel.length <= 40 && tSlug.length > 0) {
-        const tid = `wp-tag-${t.id}`;
-        tagMap.set(tid, { id: tid, slug: tSlug, label: tLabel });
-        taxLinkStmts.push(
-          `INSERT OR REPLACE INTO content_taxonomies (collection, entry_id, taxonomy_id, status) VALUES ('posts', ${sqlStr(entryId)}, ${sqlStr(tid)}, 'published');`
-        );
-      }
+    const firstCat = p.categories?.[0];
+    if (firstCat) {
+      taxLinks.push(`INSERT OR REPLACE INTO content_taxonomies (collection, entry_id, taxonomy_id, status) VALUES ('posts', ${sqlStr(entryId)}, ${sqlStr('wp-cat-' + firstCat)}, 'published');`);
     }
+    bylineLinks.push(`INSERT OR REPLACE INTO _emdash_content_bylines (id, collection_slug, content_id, byline_id, sort_order) VALUES (${sqlStr('bl-' + entryId)}, 'posts', ${sqlStr(entryId)}, ${sqlStr(bylineId)}, 0);`);
   }
 
-  const tagStmts = [...tagMap.values()].map(
-    (t) =>
-      `INSERT OR REPLACE INTO taxonomies (id, name, slug, label, locale, sort_order) VALUES (${sqlStr(t.id)}, 'post_tag', ${sqlStr(t.slug)}, ${sqlStr(t.label)}, 'hi', 0);`
-  );
-
-  if (tagStmts.length > 0) {
-    await executeSqlBatches('tags', tagStmts, 100);
-  }
   await executeSqlBatches('posts', postStmts, 50);
-  await executeSqlBatches('tax-links', taxLinkStmts, 150);
-  await executeSqlBatches('byline-links', bylineLinkStmts, 150);
-
-  console.log('=== Migration Complete ===');
+  if (taxLinks.length > 0) await executeSqlBatches('tax-links', taxLinks, 150);
+  if (bylineLinks.length > 0) await executeSqlBatches('byline-links', bylineLinks, 150);
+  console.log('Migration complete.');
 }
 
 main().catch((err) => {

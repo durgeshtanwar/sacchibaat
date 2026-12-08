@@ -1,0 +1,85 @@
+---
+import NewsroomLayout from '../../layouts/NewsroomLayout.astro';
+import { env } from 'cloudflare:workers';
+
+let desks: any[] = [];
+try {
+  const res = await (env as any).DB.prepare(
+    `SELECT id, label AS name, slug, '' AS description FROM taxonomies WHERE name = 'category' ORDER BY sort_order ASC, label ASC`
+  ).all();
+  desks = res.results || [];
+} catch {}
+---
+
+<NewsroomLayout title="श्रेणियां (Categories CRUD)" activeNav="desks">
+  <div class="cms-grid-2">
+    <section class="cms-panel">
+      <h2 style="margin:0 0 14px; font-size:18px;">नई श्रेणी जोड़ें</h2>
+      <form id="desk-form" style="display:grid; gap:12px;">
+        <div>
+          <label class="cms-label" for="desk-name">श्रेणी का नाम *</label>
+          <input id="desk-name" class="cms-input" type="text" required placeholder="जैसे: बीकानेर" />
+        </div>
+        <div>
+          <label class="cms-label" for="desk-slug">स्लग (Slug) *</label>
+          <input id="desk-slug" class="cms-input" type="text" required placeholder="जैसे: bikaner" />
+        </div>
+        <div>
+          <label class="cms-label" for="desk-desc">विवरण</label>
+          <textarea id="desk-desc" class="cms-textarea" rows="2"></textarea>
+        </div>
+        <button type="submit" class="cms-btn cms-btn-primary">श्रेणी जोड़ें</button>
+      </form>
+    </section>
+
+    <section class="cms-panel">
+      <h2 style="margin:0 0 14px; font-size:18px;">सक्रिय श्रेणियां ({desks.length})</h2>
+      <div style="display:grid; gap:10px;">
+        {desks.map((d) => (
+          <div class="item-row">
+            <div>
+              <strong>{d.name}</strong>
+              <span class="slug-text"> /category/{d.slug}</span>
+            </div>
+            <button type="button" class="cms-btn cms-btn-danger del-desk" data-id={d.id}>हटाएं</button>
+          </div>
+        ))}
+      </div>
+    </section>
+  </div>
+</NewsroomLayout>
+
+<script is:inline>
+  document.getElementById('desk-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const res = await fetch('/api/newsroom/desks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: document.getElementById('desk-name').value.trim(),
+        slug: document.getElementById('desk-slug').value.trim(),
+        description: document.getElementById('desk-desc').value.trim(),
+      }),
+    });
+    if ((await res.json()).ok) window.location.reload();
+  });
+
+  document.querySelectorAll('.del-desk').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('क्या आप इस श्रेणी को हटाना चाहते हैं?')) return;
+      await fetch('/api/newsroom/desks', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: btn.dataset.id }),
+      });
+      window.location.reload();
+    });
+  });
+</script>
+
+<style>
+  .cms-grid-2 { display: grid; grid-template-columns: 1fr 1.4fr; gap: 20px; align-items: start; }
+  .item-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border: 1px solid var(--border-hairline); border-radius: 3px; }
+  .slug-text { font-size: 12px; color: var(--ink-muted); margin-left: 6px; }
+  @media (max-width: 900px) { .cms-grid-2 { grid-template-columns: 1fr; } }
+</style>

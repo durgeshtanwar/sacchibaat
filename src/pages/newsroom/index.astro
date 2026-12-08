@@ -1,92 +1,282 @@
 ---
-import BaseLayout from '../../layouts/BaseLayout.astro';
+import NewsroomLayout from '../../layouts/NewsroomLayout.astro';
 import { env } from 'cloudflare:workers';
+import { NEWSROOM_CONFIG } from '../../../newsroom.config';
 
 const e = env as any;
-let stats = { posts: 0, media: 0, ads: 0, social: 0 };
+const PAGE_SIZE = 30;
+let stats = { published: 0, drafts: 0, media: 0, ads: 0 };
+let articles: any[] = [];
+let desks: any[] = [];
+let totalCount = 0;
+
 try {
   const row = await e.DB.prepare(
     `SELECT
-       (SELECT COUNT(*) FROM ec_posts WHERE status='published' AND deleted_at IS NULL) AS posts,
+       (SELECT COUNT(*) FROM ec_posts WHERE status='published' AND deleted_at IS NULL) AS published,
+       (SELECT COUNT(*) FROM ec_posts WHERE status='draft' AND deleted_at IS NULL) AS drafts,
        (SELECT COUNT(*) FROM media) AS media,
-       (SELECT COUNT(*) FROM ad_slots WHERE is_active=1) AS ads,
-       (SELECT COUNT(*) FROM social_links WHERE is_active=1) AS social`
+       (SELECT COUNT(*) FROM ad_slots WHERE is_active=1) AS ads`
   ).first();
   if (row) {
     stats = {
-      posts: Number(row.posts ?? 0),
+      published: Number(row.published ?? 0),
+      drafts: Number(row.drafts ?? 0),
       media: Number(row.media ?? 0),
       ads: Number(row.ads ?? 0),
-      social: Number(row.social ?? 0),
     };
   }
+  totalCount = stats.published + stats.drafts;
+
+  const listRes = await e.DB.prepare(
+    `SELECT p.id, p.title, p.slug, p.status, p.published_at, p.created_at,
+            (SELECT t.slug FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
+             WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category' LIMIT 1) AS desk_slug,
+            (SELECT t.label FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
+             WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category' LIMIT 1) AS desk_name
+     FROM ec_posts p
+     WHERE p.deleted_at IS NULL
+     ORDER BY COALESCE(p.published_at, p.created_at) DESC
+     LIMIT ?`
+  ).bind(PAGE_SIZE).all();
+  articles = listRes.results || [];
+
+  const deskRes = await e.DB.prepare(
+    `SELECT id, label AS name, slug FROM taxonomies WHERE name = 'category' ORDER BY sort_order ASC, label ASC`
+  ).all();
+  desks = deskRes.results || [];
 } catch {
-  // ignore
+  // empty DB before init
 }
+const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 ---
 
-<BaseLayout title="न्यूज़रूम हब (Newsroom Hub) | सच्ची बात">
-  <section class="container hub-wrap">
-    <div class="hub-head">
-      <div>
-        <span class="badge-desk">संपादकीय डेस्क</span>
-        <h1>सच्ची बात — Newsroom Hub</h1>
-        <p>नया लेख लिखें, मीडिया अपलोड करें, विज्ञापन और सोशल मीडिया लिंक प्रबंधित करें।</p>
-      </div>
-      <a href="/" class="view-site-btn">लाइव वेबसाइट देखें →</a>
+<NewsroomLayout title="खबरें प्रबंधन (Articles)" activeNav="articles">
+  <div class="stats-grid tabular">
+    <div class="stat-card">
+      <span>प्रकाशित खबरें</span>
+      <strong>{stats.published}</strong>
+    </div>
+    <div class="stat-card">
+      <span>ड्राफ्ट (Drafts)</span>
+      <strong>{stats.drafts}</strong>
+    </div>
+    <div class="stat-card">
+      <span>मीडिया फ़ाइलें (R2)</span>
+      <strong>{stats.media}</strong>
+    </div>
+    <div class="stat-card">
+      <span>सक्रिय विज्ञापन</span>
+      <strong>{stats.ads}</strong>
+    </div>
+  </div>
+
+  <section class="cms-panel" style="padding: 0;">
+    <div class="filter-bar">
+      <input id="q-input" class="cms-input" type="search" placeholder="शीर्षक या स्लग से खोजें..." style="max-width: 320px;" />
+      <select id="desk-filter" class="cms-select" style="max-width: 200px;">
+        <option value="all">सभी श्रेणियां</option>
+        {(desks.length > 0 ? desks : NEWSROOM_CONFIG.desks).map((d: any) => (
+          <option value={d.slug}>{d.name}</option>
+        ))}
+      </select>
+      <select id="status-filter" class="cms-select" style="max-width: 160px;">
+        <option value="all">सभी स्थिति</option>
+        <option value="published">Published</option>
+        <option value="draft">Draft</option>
+      </select>
+      <button id="filter-btn" class="cms-btn" type="button">खोजें</button>
     </div>
 
-    <div class="stats-row">
-      <div class="stat-box"><strong>{stats.posts}</strong><span>प्रकाशित खबरें (Posts)</span></div>
-      <div class="stat-box"><strong>{stats.media}</strong><span>मीडिया फ़ाइलें (R2)</span></div>
-      <div class="stat-box"><strong>{stats.ads}</strong><span>सक्रिय विज्ञापन (Ads)</span></div>
-      <div class="stat-box"><strong>{stats.social}</strong><span>सोशल लिंक</span></div>
+    <div style="overflow-x: auto;">
+      <table class="cms-table">
+        <thead>
+          <tr>
+            <th>शीर्षक</th>
+            <th>श्रेणी (Category)</th>
+            <th>स्थिति</th>
+            <th>दिनांक</th>
+            <th>कार्रवाई</th>
+          </tr>
+        </thead>
+        <tbody id="articles-tbody">
+          {articles.length === 0 ? (
+            <tr>
+              <td colspan="5" style="text-align:center; padding: 28px; color: var(--ink-muted);">
+                कोई खबर नहीं मिली। <a href="/newsroom/articles/new" style="color:var(--accent-ochre);font-weight:700;">पहली खबर लिखें →</a>
+              </td>
+            </tr>
+          ) : (
+            articles.map((a) => (
+              <tr data-id={a.id}>
+                <td><strong>{a.title}</strong></td>
+                <td>{a.desk_name || '—'}</td>
+                <td>
+                  <span class:list={['status-badge', a.status === 'published' ? 'is-pub' : 'is-draft']}>
+                    {a.status === 'published' ? 'Published' : 'Draft'}
+                  </span>
+                </td>
+                <td class="tabular">{String(a.published_at || a.created_at || '').slice(0, 16).replace('T', ' ')}</td>
+                <td>
+                  <div class="row-actions">
+                    <a href={`/newsroom/articles/${a.id}`} class="cms-btn">Edit</a>
+                    <button
+                      type="button"
+                      class="cms-btn toggle-status-btn"
+                      data-id={a.id}
+                      data-next={a.status === 'published' ? 'draft' : 'published'}
+                    >
+                      {a.status === 'published' ? 'Unpublish' : 'Publish'}
+                    </button>
+                    <button type="button" class="cms-btn cms-btn-danger delete-btn" data-id={a.id}>Delete</button>
+                  </div>
+                </td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
     </div>
 
-    <div class="hub-grid">
-      <a href="/_emdash/admin/collections/posts/new" class="hub-card hub-card--primary">
-        <h2>नया लेख लिखें (New Post)</h2>
-        <p>नया समाचार लिखें, फ़ोटो जोड़ें और तुरंत प्रकाशित करें।</p>
-      </a>
-      <a href="/_emdash/admin/collections/posts" class="hub-card">
-        <h2>सभी खबरें (All Posts)</h2>
-        <p>सभी {stats.posts} खबरों को देखें, संपादित करें या अपडेट करें।</p>
-      </a>
-      <a href="/newsroom/ads" class="hub-card">
-        <h2>Ad Inserter (विज्ञापन)</h2>
-        <p>बैनर अपलोड करें, AdSense कोड जोड़ें और स्लॉट चालू/बंद करें।</p>
-      </a>
-      <a href="/newsroom/social" class="hub-card">
-        <h2>Social Links (सोशल मीडिया)</h2>
-        <p>हेडर और फ़ुटर के लिए YouTube, Facebook, X, WhatsApp लिंक जोड़ें।</p>
-      </a>
-      <a href="/newsroom/media" class="hub-card">
-        <h2>Media Library (मीडिया)</h2>
-        <p>Cloudflare R2 में फ़ोटो और PDF अपलोड, खोजें और चुनें।</p>
-      </a>
-      <a href="/_emdash/admin/menus" class="hub-card">
-        <h2>Navigation Menus (मेनू)</h2>
-        <p>वेबसाइट के मुख्य मेनू और सब-मेनू संपादित करें।</p>
-      </a>
+    <div class="pagination-bar tabular">
+      <button id="prev-page-btn" class="cms-btn" type="button" disabled>← पिछला पृष्ठ</button>
+      <span id="page-info">पृष्ठ 1 / {totalPages} (कुल {totalCount} खबरें)</span>
+      <button id="next-page-btn" class="cms-btn" type="button" disabled={totalPages <= 1}>अगला पृष्ठ →</button>
     </div>
   </section>
-</BaseLayout>
+</NewsroomLayout>
 
-<style>
-  .hub-wrap { padding-top: 28px; }
-  .hub-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
-  .hub-head h1 { font-size: 30px; margin: 8px 0 4px; }
-  .hub-head p { margin: 0; color: var(--ink-secondary); }
-  .view-site-btn { border: 1px solid var(--border-hairline); background: var(--bg-surface); padding: 9px 16px; border-radius: var(--radius-xs); font-weight: 700; font-size: 14px; }
-  .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
-  .stat-box { background: var(--bg-surface); border: 1px solid var(--border-hairline); padding: 16px 20px; display: flex; flex-direction: column; }
-  .stat-box strong { font-family: var(--font-display); font-size: 28px; color: var(--accent-crimson); line-height: 1.2; }
-  .stat-box span { font-size: 13px; color: var(--ink-secondary); }
-  .hub-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-  .hub-card { background: var(--bg-surface); border: 1px solid var(--border-hairline); border-radius: var(--radius-xs); padding: 20px; display: block; }
-  .hub-card--primary { border-top: 3px solid var(--accent-crimson); border-radius: 0; }
-  .hub-card h2 { font-size: 20px; margin-bottom: 6px; }
-  .hub-card p { margin: 0; font-size: 14px; color: var(--ink-secondary); }
-  .hub-card:hover { border-color: var(--accent-crimson); }
-  @media (max-width: 900px) { .hub-grid, .stats-row { grid-template-columns: 1fr; } }
+<script is:inline define:vars={{ initialTotalPages: totalPages, pageSize: PAGE_SIZE }}>
+  const tbody = document.getElementById('articles-tbody');
+  const qInput = document.getElementById('q-input');
+  const deskFilter = document.getElementById('desk-filter');
+  const statusFilter = document.getElementById('status-filter');
+  const filterBtn = document.getElementById('filter-btn');
+  const prevBtn = document.getElementById('prev-page-btn');
+  const nextBtn = document.getElementById('next-page-btn');
+  const pageInfo = document.getElementById('page-info');
+  let currentPage = 1;
+  let maxPages = initialTotalPages;
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  async function reloadList(targetPage = 1) {
+    currentPage = Math.max(1, targetPage);
+    const params = new URLSearchParams({
+      q: qInput.value.trim(),
+      desk: deskFilter.value,
+      status: statusFilter.value,
+      page: String(currentPage),
+      limit: String(pageSize),
+    });
+    const res = await fetch(`/api/newsroom/articles?${params}`);
+    const data = await res.json();
+    if (!data.ok) return;
+
+    maxPages = data.totalPages || 1;
+    prevBtn.disabled = currentPage <= 1;
+    nextBtn.disabled = currentPage >= maxPages;
+    pageInfo.textContent = `पृष्ठ ${currentPage} / ${maxPages} (कुल ${data.total ?? 0} खबरें)`;
+
+    if (data.articles.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:28px;">कोई खबर नहीं मिली।</td></tr>';
+      return;
+    }
+    tbody.innerHTML = data.articles.map((a) => `
+      <tr data-id="${escapeHtml(a.id)}">
+        <td><strong>${escapeHtml(a.title)}</strong></td>
+        <td>${escapeHtml(a.desk_name || '—')}</td>
+        <td><span class="status-badge ${a.status === 'published' ? 'is-pub' : 'is-draft'}">${a.status === 'published' ? 'Published' : 'Draft'}</span></td>
+        <td class="tabular">${escapeHtml(String(a.published_at || a.created_at || '').slice(0, 16).replace('T', ' '))}</td>
+        <td>
+          <div class="row-actions">
+            <a href="/newsroom/articles/${escapeHtml(a.id)}" class="cms-btn">Edit</a>
+            <button type="button" class="cms-btn toggle-status-btn" data-id="${escapeHtml(a.id)}" data-next="${a.status === 'published' ? 'draft' : 'published'}">${a.status === 'published' ? 'Unpublish' : 'Publish'}</button>
+            <button type="button" class="cms-btn cms-btn-danger delete-btn" data-id="${escapeHtml(a.id)}">Delete</button>
+          </div>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  filterBtn?.addEventListener('click', () => reloadList(1));
+  qInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); reloadList(1); } });
+  deskFilter?.addEventListener('change', () => reloadList(1));
+  statusFilter?.addEventListener('change', () => reloadList(1));
+  prevBtn?.addEventListener('click', () => reloadList(currentPage - 1));
+  nextBtn?.addEventListener('click', () => reloadList(currentPage + 1));
+
+  tbody?.addEventListener('click', async (ev) => {
+    const target = ev.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (target.classList.contains('toggle-status-btn')) {
+      const id = target.dataset.id;
+      const nextStatus = target.dataset.next;
+      await fetch('/api/newsroom/articles', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, action: 'toggle_status', status: nextStatus }),
+      });
+      await reloadList(currentPage);
+    } else if (target.classList.contains('delete-btn')) {
+      if (!confirm('क्या आप वाकई इस खबर को हटाना चाहते हैं?')) return;
+      const id = target.dataset.id;
+      await fetch('/api/newsroom/articles', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      await reloadList(currentPage);
+    }
+  });
+</script>
+
+<style is:global>
+  .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .stat-card { background: var(--bg-canvas); border: 1px solid var(--border-hairline); padding: 14px 18px; border-radius: 3px; }
+  .stat-card span { display: block; font-family: var(--font-display); font-size: 12px; font-weight: 700; color: var(--ink-muted); }
+  .stat-card strong { display: block; font-family: var(--font-display); font-size: 26px; font-weight: 800; color: var(--brand-emerald); margin-top: 2px; }
+  .filter-bar { padding: 14px 18px; border-bottom: 1px solid var(--border-hairline); display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .pagination-bar { padding: 14px 18px; border-top: 1px solid var(--border-hairline); display: flex; justify-content: space-between; align-items: center; gap: 12px; font-family: var(--font-display); font-size: 13px; font-weight: 700; color: var(--ink-secondary); }
+  .pagination-bar button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .cms-table { width: 100%; border-collapse: collapse; }
+  .cms-table th { background: var(--bg-subtle); text-align: left; padding: 10px 16px; font-family: var(--font-display); font-size: 13px; color: var(--ink-secondary); border-bottom: 1px solid var(--border-hairline); }
+  .cms-table td { padding: 12px 16px; border-bottom: 1px solid var(--border-hairline); vertical-align: middle; }
+  .status-badge { display: inline-block; padding: 2px 8px; border-radius: 2px; font-family: var(--font-display); font-size: 12px; font-weight: 700; }
+  .status-badge.is-pub { background: #dcfce7; color: #15803d; }
+  .status-badge.is-draft { background: #fef3c7; color: #92400e; }
+  .row-actions { display: flex; gap: 6px; }
+  @media (max-width: 900px) {
+    .stats-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  }
+  @media (max-width: 720px) {
+    .filter-bar { padding: 12px; }
+    .filter-bar .cms-input,
+    .filter-bar .cms-select { max-width: none !important; flex: 1 1 100%; }
+    .filter-bar .cms-btn { width: 100%; justify-content: center; }
+    .cms-table thead { display: none; }
+    .cms-table,
+    .cms-table tbody,
+    .cms-table tr,
+    .cms-table td { display: block; width: 100%; }
+    .cms-table tr {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+    .cms-table td {
+      padding: 3px 0;
+      border: 0;
+    }
+    .cms-table td:first-child { font-size: 15px; line-height: 1.4; margin-bottom: 4px; }
+    .cms-table td:last-child { margin-top: 8px; }
+    .row-actions { flex-wrap: wrap; }
+    .row-actions .cms-btn { flex: 1; justify-content: center; }
+    .pagination-bar { flex-wrap: wrap; justify-content: center; text-align: center; padding: 12px; }
+  }
 </style>

@@ -1,0 +1,141 @@
+---
+import NewsroomLayout from '../../layouts/NewsroomLayout.astro';
+import { getNewsroomSettings, getNewsroomPage } from '../../lib/newsroomSettings';
+
+const [settings, aboutPage, contactPage, privacyPage] = await Promise.all([
+  getNewsroomSettings(),
+  getNewsroomPage('about'),
+  getNewsroomPage('contact'),
+  getNewsroomPage('privacy-policy'),
+]);
+---
+
+<NewsroomLayout title="वेबसाइट सेटिंग्स (Settings)" activeNav="settings">
+  <form id="settings-form" class="cms-panel" style="display:grid; gap:16px; max-width:860px;">
+    <h2 style="margin:0; font-size:18px;">प्रकाशन एवं सामान्य सेटिंग्स</h2>
+    <div class="grid-2">
+      <div>
+        <label class="cms-label" for="site_name">प्रकाशन का नाम (Masthead)</label>
+        <input id="site_name" class="cms-input" value={settings.site_name} required />
+      </div>
+      <div>
+        <label class="cms-label" for="tagline">टैगलाइन (Tagline)</label>
+        <input id="tagline" class="cms-input" value={settings.tagline} required />
+      </div>
+      <div>
+        <label class="cms-label" for="edition_label">संस्करण लेबल</label>
+        <input id="edition_label" class="cms-input" value={settings.edition_label} />
+      </div>
+      <div>
+        <label class="cms-label" for="location_label">स्थान</label>
+        <input id="location_label" class="cms-input" value={settings.location_label} />
+      </div>
+      <div>
+        <label class="cms-label" for="breaking_label">ब्रेकिंग बैज टेक्स्ट</label>
+        <input id="breaking_label" class="cms-input" value={settings.breaking_label} />
+      </div>
+      <div>
+        <label class="cms-label" for="breaking_enabled">ब्रेकिंग बैज स्थिति</label>
+        <select id="breaking_enabled" class="cms-select">
+          <option value="1" selected={settings.breaking_enabled === 1}>चालू (Active)</option>
+          <option value="0" selected={settings.breaking_enabled === 0}>बंद (Hidden)</option>
+        </select>
+      </div>
+      <div>
+        <label class="cms-label" for="contact_email">संपर्क ईमेल</label>
+        <input id="contact_email" class="cms-input" type="email" value={settings.contact_email} />
+      </div>
+      <div>
+        <label class="cms-label" for="contact_phone">संपर्क फ़ोन</label>
+        <input id="contact_phone" class="cms-input" value={settings.contact_phone} />
+      </div>
+    </div>
+
+    <div>
+      <label class="cms-label" for="office_address">कार्यालय का पता</label>
+      <input id="office_address" class="cms-input" value={settings.office_address} />
+    </div>
+    <div>
+      <label class="cms-label" for="footer_about">फ़ुटर परिचय</label>
+      <textarea id="footer_about" class="cms-textarea" rows="2">{settings.footer_about}</textarea>
+    </div>
+    <div>
+      <label class="cms-label" for="copyright_text">कॉपीराइट पंक्ति</label>
+      <input id="copyright_text" class="cms-input" value={settings.copyright_text} />
+    </div>
+
+    <div style="display:flex; align-items:center; gap:12px;">
+      <button type="submit" class="cms-btn cms-btn-primary">सेटिंग्स सहेजें</button>
+      <span id="settings-msg" style="font-weight:700; color:var(--brand-emerald);"></span>
+    </div>
+  </form>
+
+  <section class="cms-panel" style="display:grid; gap:18px; max-width:860px;">
+    <h2 style="margin:0; font-size:18px;">स्थिर पृष्ठ संपादन (About / Contact / Privacy)</h2>
+    {[
+      { slug: 'about', title: aboutPage?.title || 'हमारे बारे में', body: aboutPage?.body || '' },
+      { slug: 'contact', title: contactPage?.title || 'संपर्क करें', body: contactPage?.body || '' },
+      { slug: 'privacy-policy', title: privacyPage?.title || 'गोपनीयता नीति', body: privacyPage?.body || '' },
+    ].map((p) => (
+      <form class="page-edit-form" data-slug={p.slug} style="display:grid; gap:10px; padding-top:12px; border-top:1px solid var(--border-hairline);">
+        <label class="cms-label">पृष्ठ: /{p.slug}</label>
+        <input class="cms-input page-title" value={p.title} required />
+        <textarea class="cms-textarea page-body" rows="3" required>{p.body}</textarea>
+        <div>
+          <button type="submit" class="cms-btn">पृष्ठ सहेजें</button>
+          <span class="page-msg" style="margin-left:10px; font-weight:700; color:var(--brand-emerald);"></span>
+        </div>
+      </form>
+    ))}
+  </section>
+</NewsroomLayout>
+
+<script is:inline>
+  document.getElementById('settings-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('settings-msg');
+    msg.textContent = 'सहेजा जा रहा है...';
+    const res = await fetch('/api/newsroom/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        site_name: document.getElementById('site_name').value,
+        tagline: document.getElementById('tagline').value,
+        edition_label: document.getElementById('edition_label').value,
+        location_label: document.getElementById('location_label').value,
+        breaking_label: document.getElementById('breaking_label').value,
+        breaking_enabled: document.getElementById('breaking_enabled').value === '1',
+        contact_email: document.getElementById('contact_email').value,
+        contact_phone: document.getElementById('contact_phone').value,
+        office_address: document.getElementById('office_address').value,
+        footer_about: document.getElementById('footer_about').value,
+        copyright_text: document.getElementById('copyright_text').value,
+      }),
+    });
+    msg.textContent = (await res.json()).ok ? 'सेटिंग्स सहेजी गईं!' : 'त्रुटि हुई।';
+  });
+
+  document.querySelectorAll('.page-edit-form').forEach((form) => {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = form.querySelector('.page-msg');
+      msg.textContent = 'सहेजा जा रहा है...';
+      const res = await fetch('/api/newsroom/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'page',
+          slug: form.dataset.slug,
+          title: form.querySelector('.page-title').value,
+          body: form.querySelector('.page-body').value,
+        }),
+      });
+      msg.textContent = (await res.json()).ok ? 'सहेजा गया!' : 'त्रुटि।';
+    });
+  });
+</script>
+
+<style>
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 720px) { .grid-2 { grid-template-columns: 1fr; } }
+</style>

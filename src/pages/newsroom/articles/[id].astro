@@ -1,0 +1,62 @@
+---
+import NewsroomLayout from '../../../layouts/NewsroomLayout.astro';
+import ArticleEditor from '../../../components/ArticleEditor.astro';
+import { env } from 'cloudflare:workers';
+import { portableTextToEditableHtml } from '../../../lib/portableText';
+
+const { id } = Astro.params;
+const e = env as any;
+
+let desks: any[] = [];
+let articleData: any = null;
+
+try {
+  const deskRes = await e.DB.prepare(
+    `SELECT id, label AS name, slug FROM taxonomies WHERE name = 'category' ORDER BY sort_order ASC, label ASC`
+  ).all();
+  desks = deskRes.results || [];
+
+  const row = await e.DB.prepare(
+    `SELECT p.id, p.title, p.slug, p.excerpt, p.content, p.status, p.featured_image,
+            (SELECT ct.taxonomy_id FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
+             WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category' LIMIT 1) AS desk_id
+     FROM ec_posts p
+     WHERE p.id = ? AND p.deleted_at IS NULL
+     LIMIT 1`
+  )
+    .bind(String(id))
+    .first();
+
+  if (row) {
+    let imgUrl = '';
+    const rawImg = String(row.featured_image || '');
+    try {
+      const parsed = JSON.parse(rawImg);
+      imgUrl = parsed?.src || parsed?.url || '';
+    } catch {
+      imgUrl = rawImg;
+    }
+    articleData = {
+      id: String(row.id),
+      title: String(row.title || ''),
+      slug: String(row.slug || ''),
+      dek: String(row.excerpt || ''),
+      content: portableTextToEditableHtml(String(row.content || '')),
+      status: String(row.status || 'published'),
+      desk_id: String(row.desk_id || ''),
+      featured_image_json: rawImg.startsWith('{') ? rawImg : '',
+      featured_image_url: imgUrl,
+    };
+  }
+} catch {}
+---
+
+<NewsroomLayout title="खबर संपादित करें" activeNav="articles">
+  {articleData ? (
+    <ArticleEditor mode="edit" article={articleData} desks={desks} />
+  ) : (
+    <div class="cms-panel">
+      <p>यह खबर नहीं मिली। <a href="/newsroom" style="color:var(--accent-ochre);font-weight:700;">वापस जाएं →</a></p>
+    </div>
+  )}
+</NewsroomLayout>

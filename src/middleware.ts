@@ -5,7 +5,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname, origin } = context.url;
 
   if (pathname === '/admin' || pathname === '/admin/') {
-    return context.redirect('/_emdash/admin', 302);
+    return context.redirect('/newsroom', 302);
   }
 
   if (pathname === '/_emdash/api/auth/logout') {

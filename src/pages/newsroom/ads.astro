@@ -1,10 +1,8 @@
 ---
-import BaseLayout from '../../layouts/BaseLayout.astro';
+import NewsroomLayout from '../../layouts/NewsroomLayout.astro';
 import MediaPickerModal from '../../components/MediaPickerModal.astro';
 import { env } from 'cloudflare:workers';
-import { getAllDesks } from '../../lib/newsData';
-
-const desks = await getAllDesks();
+import { NEWSROOM_CONFIG } from '../../../newsroom.config';
 
 const e = env as any;
 let ads: any[] = [];
@@ -28,80 +26,82 @@ const PLACEMENTS = [
 ];
 ---
 
-<BaseLayout title="Ad Inserter | सच्ची बात (Sacchi Baat)">
-  <section class="container ads-admin">
-    <div class="ads-top">
+<NewsroomLayout title="विज्ञापन प्रबंधन (Ad Inserter)" activeNav="ads">
+  <div class="ads-grid">
+    <form id="add-ad-form" class="cms-panel ad-form-card" enctype="multipart/form-data">
+      <h2 id="ad-form-title" style="margin:0 0 6px; font-size:18px;">Add New Ad</h2>
+      <input type="hidden" name="id" id="ad-id" value="" />
       <div>
-        <span class="badge-desk">Ad Inserter Manager</span>
-        <h1>सच्ची बात — Ad Slots</h1>
-        <p>Upload R2 sponsor banners, reuse Media Library images, or edit ad positions anytime.</p>
+        <label class="cms-label" for="ad-title">Title *</label>
+        <input class="cms-input" type="text" name="title" id="ad-title" required placeholder="Sponsor Name" />
       </div>
+      <div>
+        <label class="cms-label" for="ad-placement">Placement (Ad Position)</label>
+        <select class="cms-select" name="placement" id="ad-placement">
+          {PLACEMENTS.map((p) => (<option value={p.value}>{p.label}</option>))}
+        </select>
+      </div>
+      <div>
+        <label class="cms-label" for="ad-desk">Target Category</label>
+        <select class="cms-select" name="desk_slug" id="ad-desk">
+          <option value="all">All Categories</option>
+          {NEWSROOM_CONFIG.desks.map((d) => (<option value={d.slug}>{d.name} ({d.slug})</option>))}
+        </select>
+      </div>
+      <div>
+        <label class="cms-label" for="ad-file">Banner Image</label>
+        <input type="file" name="banner_file" id="ad-file" accept="image/*" class="sr-only-file" />
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+          <label for="ad-file" class="cms-btn" style="cursor:pointer;">अपलोड करें</label>
+          <button type="button" id="open-ad-media-picker" class="cms-btn">लाइब्रेरी से चुनें</button>
+        </div>
+        <input class="cms-input" type="text" name="image_url" id="ad-image-url" placeholder="Or Image URL (/_emdash/api/media/file/...)" />
+      </div>
+      <div>
+        <label class="cms-label" for="ad-target-url">Target URL (Optional)</label>
+        <input class="cms-input" type="url" name="target_url" id="ad-target-url" placeholder="https://..." />
+      </div>
+      <div>
+        <label class="cms-label" for="ad-html">Or HTML / AdSense Snippet</label>
+        <textarea class="cms-textarea" name="html_snippet" id="ad-html" rows="3"></textarea>
+      </div>
+      <div>
+        <label class="cms-label" for="ad-sort">Sort Order</label>
+        <input class="cms-input" type="number" name="sort_order" id="ad-sort" value="1" min="1" />
+      </div>
+      <p id="ad-msg" class="ad-msg" hidden></p>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <a href="/newsroom" class="back-btn">← Newsroom Hub</a>
-        <a href="/newsroom/media" class="back-btn">Media Library</a>
+        <button type="submit" id="ad-submit-btn" class="cms-btn cms-btn-primary" style="flex:1; justify-content:center;">Save Ad →</button>
+        <button type="button" id="ad-cancel-btn" class="cms-btn" hidden>Cancel</button>
       </div>
-    </div>
+    </form>
 
-    <div class="ads-grid">
-      <form id="add-ad-form" class="ad-form-card" enctype="multipart/form-data">
-        <h2 id="ad-form-title">Add New Ad</h2>
-        <input type="hidden" name="id" id="ad-id" value="" />
-        <label><span>Title</span><input type="text" name="title" id="ad-title" required placeholder="Sponsor Name" /></label>
-        <label>
-          <span>Placement (Ad Position)</span>
-          <select name="placement" id="ad-placement">
-            {PLACEMENTS.map((p) => (<option value={p.value}>{p.label}</option>))}
-          </select>
-        </label>
-        <label>
-          <span>Target Category</span>
-          <select name="desk_slug" id="ad-desk">
-            <option value="all">All Categories</option>
-            {desks.map((d) => (<option value={d.slug}>{d.name} ({d.slug})</option>))}
-          </select>
-        </label>
-        <label><span>Upload Banner Image (R2)</span><input type="file" name="banner_file" id="ad-file" accept="image/*" /></label>
-        <div class="media-pick-row">
-          <label style="flex:1;"><span>Or Image URL</span><input type="text" name="image_url" id="ad-image-url" placeholder="/_emdash/api/media/file/..." /></label>
-          <button type="button" id="open-ad-media-picker" class="pick-btn">Select from Media</button>
-        </div>
-        <label><span>Target URL (Optional)</span><input type="url" name="target_url" id="ad-target-url" placeholder="https://..." /></label>
-        <label><span>Or HTML / AdSense Snippet</span><textarea name="html_snippet" id="ad-html" rows="3"></textarea></label>
-        <label><span>Sort Order</span><input type="number" name="sort_order" id="ad-sort" value="1" min="1" /></label>
-        <p id="ad-msg" class="ad-msg" hidden></p>
-        <div style="display:flex; gap:8px;">
-          <button type="submit" id="ad-submit-btn" class="ad-submit" style="flex:1;">Save Ad →</button>
-          <button type="button" id="ad-cancel-btn" class="back-btn" hidden>Cancel</button>
-        </div>
-      </form>
-
-      <div class="ad-list-card">
-        <h2>Configured Ads ({ads.length})</h2>
-        <div class="ad-items">
-          {ads.map((ad) => (
-            <div class:list={['ad-row', { 'is-paused': !ad.is_active }]}>
-              <div class="ad-row__preview">
-                {ad.image_url ? <img src={ad.image_url} alt={ad.title} /> : <span class="html-pill">HTML</span>}
-              </div>
-              <div class="ad-row__info">
-                <strong>{ad.title}</strong>
-                <div class="ad-meta"><span>{ad.placement}</span> • <span>{ad.desk_slug}</span> • <span>#{ad.sort_order}</span></div>
-              </div>
-              <div class="ad-row__actions">
-                <button type="button" class="edit-btn" data-ad={JSON.stringify(ad)}>Edit</button>
-                <button type="button" class="toggle-btn" data-id={ad.id} data-active={ad.is_active ? '1' : '0'}>
-                  {ad.is_active ? 'Active ✓' : 'Paused'}
-                </button>
-                <button type="button" class="del-btn" data-id={ad.id}>Delete</button>
-              </div>
+    <div class="cms-panel ad-list-card">
+      <h2 style="margin:0 0 14px; font-size:18px;">Configured Ads ({ads.length})</h2>
+      <div class="ad-items">
+        {ads.map((ad) => (
+          <div class:list={['ad-row', { 'is-paused': !ad.is_active }]}>
+            <div class="ad-row__preview">
+              {ad.image_url ? <img src={ad.image_url} alt={ad.title} /> : <span class="html-pill">HTML</span>}
             </div>
-          ))}
-        </div>
+            <div class="ad-row__info">
+              <strong>{ad.title}</strong>
+              <div class="ad-meta"><span>{ad.placement}</span> • <span>{ad.desk_slug}</span> • <span>#{ad.sort_order}</span></div>
+            </div>
+            <div class="ad-row__actions">
+              <button type="button" class="cms-btn edit-btn" data-ad={JSON.stringify(ad)}>Edit</button>
+              <button type="button" class="cms-btn toggle-btn" data-id={ad.id} data-active={ad.is_active ? '1' : '0'}>
+                {ad.is_active ? 'Active ✓' : 'Paused'}
+              </button>
+              <button type="button" class="cms-btn cms-btn-danger del-btn" data-id={ad.id}>Delete</button>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
-  </section>
+  </div>
   <MediaPickerModal />
-</BaseLayout>
+</NewsroomLayout>
 
 <script is:inline>
   const form = document.getElementById('add-ad-form');
@@ -193,30 +193,21 @@ const PLACEMENTS = [
 </script>
 
 <style>
-  .ads-admin { padding-top: 28px; }
-  .ads-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
-  .ads-top h1 { font-size: 28px; margin: 8px 0 4px; }
-  .ads-top p { margin: 0; color: var(--ink-secondary); }
-  .back-btn { border: 1px solid var(--border-hairline); background: var(--bg-surface); padding: 8px 14px; border-radius: var(--radius-xs); font-weight: 600; font-size: 14px; cursor: pointer; }
-  .ads-grid { display: grid; grid-template-columns: 380px 1fr; gap: 24px; align-items: start; }
-  .ad-form-card, .ad-list-card { background: var(--bg-surface); border: 1px solid var(--border-hairline); padding: 20px; }
-  .ad-form-card h2, .ad-list-card h2 { font-size: 20px; margin-bottom: 14px; padding-bottom: 8px; border-bottom: 2px solid var(--border-strong); }
-  .ad-form-card { display: flex; flex-direction: column; gap: 12px; }
-  .ad-form-card label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
-  .ad-form-card input, .ad-form-card select, .ad-form-card textarea { border: 1px solid var(--border-hairline); border-radius: var(--radius-xs); padding: 8px 10px; font-family: var(--font-body); font-size: 14px; }
-  .media-pick-row { display: flex; gap: 8px; align-items: flex-end; }
-  .pick-btn { border: 1px solid var(--border-hairline); background: var(--bg-paper); padding: 8px 10px; border-radius: var(--radius-xs); font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
-  .ad-submit { background: var(--accent-crimson); color: #fff; border: none; border-radius: var(--radius-xs); padding: 10px 14px; font-weight: 700; cursor: pointer; }
-  .ad-msg { color: var(--accent-crimson); font-size: 13px; margin: 0; }
-  .ad-items { display: flex; flex-direction: column; gap: 12px; }
-  .ad-row { display: grid; grid-template-columns: 96px 1fr auto; gap: 14px; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--border-hairline); }
+  .sr-only-file { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .ads-grid { display: grid; grid-template-columns: 1fr 1.35fr; gap: 20px; align-items: start; }
+  .ad-form-card { display: grid; gap: 12px; }
+  .ad-msg { color: #b91c1c; font-size: 13px; margin: 0; }
+  .ad-items { display: grid; gap: 12px; }
+  .ad-row { display: grid; grid-template-columns: 96px 1fr auto; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--border-hairline); border-radius: 3px; }
   .ad-row.is-paused { opacity: 0.55; }
   .ad-row__preview { width: 96px; height: 64px; background: var(--bg-subtle); border: 1px solid var(--border-hairline); display: flex; align-items: center; justify-content: center; overflow: hidden; }
   .ad-row__preview img { max-width: 100%; max-height: 100%; object-fit: contain; }
   .html-pill { font-size: 11px; font-weight: 700; color: var(--ink-secondary); }
-  .ad-meta { font-size: 12px; color: var(--ink-secondary); margin-top: 2px; }
+  .ad-meta { font-size: 12px; color: var(--ink-muted); margin-top: 2px; word-break: break-word; }
   .ad-row__actions { display: flex; gap: 6px; flex-wrap: wrap; }
-  .edit-btn, .toggle-btn, .del-btn { border: 1px solid var(--border-hairline); background: var(--bg-paper); padding: 5px 10px; border-radius: var(--radius-xs); font-size: 12px; font-weight: 600; cursor: pointer; }
-  .del-btn { color: var(--accent-crimson); }
-  @media (max-width: 900px) { .ads-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) {
+    .ads-grid { grid-template-columns: 1fr; }
+    .ad-row { grid-template-columns: 72px 1fr; }
+    .ad-row__actions { grid-column: 1 / -1; }
+  }
 </style>

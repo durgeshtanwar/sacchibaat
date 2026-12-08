@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { env } from 'cloudflare:workers';
+import { NEWSROOM_CONFIG } from '../../../newsroom.config';
 
 const e = env as any;
 let items: any[] = [];
@@ -16,12 +17,12 @@ try {
 }
 ---
 
-<BaseLayout title="Media Library | सच्ची बात (Sacchi Baat)">
+<BaseLayout title={`Media Library | ${NEWSROOM_CONFIG.siteName}`}>
   <section class="container media-admin">
     <div class="media-top">
       <div>
         <span class="badge-desk">R2 Media Library</span>
-        <h1>सच्ची बात — Media Library</h1>
+        <h1>{NEWSROOM_CONFIG.siteName} — Media Library</h1>
         <p>Browse uploaded R2 images, upload new WebP-compressed photos, or copy image URLs.</p>
       </div>
       <div style="display:flex; gap:8px;">

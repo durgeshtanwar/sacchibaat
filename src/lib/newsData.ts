@@ -34,6 +34,48 @@ function mapMenuItems(items: any[]): NavLink[] {
 
 export async function getPrimaryMenu(): Promise<NavLink[]> {
   try {
+    const db = (env as any)?.DB ?? null;
+    if (db) {
+      const menuRow = await db
+        .prepare(`SELECT id FROM _emdash_menus WHERE name = 'primary' LIMIT 1`)
+        .first();
+      if (menuRow?.id) {
+        const res = await db
+          .prepare(
+            `SELECT id, label, custom_url, parent_id
+             FROM _emdash_menu_items
+             WHERE menu_id = ?
+             ORDER BY sort_order ASC, created_at ASC`
+          )
+          .bind(menuRow.id)
+          .all();
+        const rows = (res?.results || []) as {
+          id: string;
+          label: string;
+          custom_url: string | null;
+          parent_id: string | null;
+        }[];
+        const validRows = rows.filter((r) => r.label && r.custom_url);
+        if (validRows.length > 0) {
+          const childrenByParent = new Map<string, NavLink[]>();
+          const topLevel: { id: string; link: NavLink }[] = [];
+          for (const r of validRows) {
+            const link: NavLink = { label: String(r.label), href: String(r.custom_url) };
+            if (r.parent_id) {
+              const arr = childrenByParent.get(r.parent_id) ?? [];
+              arr.push(link);
+              childrenByParent.set(r.parent_id, arr);
+            } else {
+              topLevel.push({ id: r.id, link });
+            }
+          }
+          return topLevel.map(({ id, link }) => {
+            const children = childrenByParent.get(id);
+            return children && children.length > 0 ? { ...link, children } : link;
+          });
+        }
+      }
+    }
     const menu = await getMenu('primary');
     const mapped = mapMenuItems(menu?.items ?? []);
     return mapped.length > 0 ? mapped : DEFAULT_NAV_ITEMS;
