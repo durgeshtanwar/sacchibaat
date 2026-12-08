@@ -60,6 +60,7 @@ const navLinks = [
         </nav>
         <div class="cms-sidebar-foot">
           <a href="/">लाइव साइट देखें →</a>
+          <button type="button" class="cms-logout-link newsroom-logout-btn">लॉगआउट (Logout)</button>
         </div>
       </aside>
 
@@ -76,6 +77,7 @@ const navLinks = [
               <a href="/newsroom/articles/new" class="cms-btn cms-btn-primary">+ नई खबर जोड़ें</a>
             )}
             <a href="/" class="cms-btn cms-live-btn">लाइव साइट</a>
+            <button type="button" class="cms-btn cms-btn-danger newsroom-logout-btn">लॉगआउट</button>
           </div>
         </header>
         <main class="cms-content">
@@ -101,6 +103,15 @@ const navLinks = [
         openBtn?.addEventListener('click', () => setOpen(true));
         closeBtn?.addEventListener('click', () => setOpen(false));
         backdrop?.addEventListener('click', () => setOpen(false));
+
+        document.querySelectorAll('.newsroom-logout-btn').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            try {
+              await fetch('/api/newsroom/logout', { method: 'POST' });
+            } catch {}
+            window.location.href = '/sign-in';
+          });
+        });
       })();
     </script>
   </body>
@@ -181,6 +192,21 @@ const navLinks = [
   }
   .cms-sidebar-foot a {
     color: #fbbf24;
+  }
+  .cms-logout-link {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    text-align: left;
+    color: #fca5a5;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .cms-logout-link:hover {
+    color: #ffffff;
+    text-decoration: underline;
   }
   .cms-workspace {
     display: flex;
