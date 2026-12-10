@@ -17,9 +17,7 @@ try {
   desks = deskRes.results || [];
 
   const row = await e.DB.prepare(
-    `SELECT p.id, p.title, p.slug, p.excerpt, p.content, p.status, p.featured_image, p.published_at, p.created_at,
-            (SELECT ct.taxonomy_id FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
-             WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category' LIMIT 1) AS desk_id
+    `SELECT p.id, p.title, p.slug, p.excerpt, p.content, p.status, p.featured_image, p.published_at, p.created_at
      FROM ec_posts p
      WHERE p.id = ? AND p.deleted_at IS NULL
      LIMIT 1`
@@ -28,6 +26,15 @@ try {
     .first();
 
   if (row) {
+    const catRes = await e.DB.prepare(
+      `SELECT ct.taxonomy_id
+       FROM content_taxonomies ct
+       JOIN taxonomies t ON t.id = ct.taxonomy_id
+       WHERE ct.collection = 'posts' AND ct.entry_id = ? AND t.name = 'category'`
+    )
+      .bind(String(id))
+      .all();
+    const deskIds = (catRes?.results || []).map((c: any) => String(c.taxonomy_id));
     let imgUrl = '';
     const rawImg = String(row.featured_image || '');
     try {
@@ -48,7 +55,8 @@ try {
       dek: String(row.excerpt || ''),
       content: portableTextToEditableHtml(String(row.content || '')),
       status: String(row.status || 'published'),
-      desk_id: String(row.desk_id || ''),
+      desk_id: deskIds[0] || '',
+      desk_ids: deskIds,
       featured_image_json: rawImg.startsWith('{') ? rawImg : '',
       featured_image_url: imgUrl,
     };

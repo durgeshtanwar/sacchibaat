@@ -43,8 +43,8 @@ export const GET: APIRoute = async ({ request, url }) => {
     SELECT p.id, p.title, p.slug, p.status, p.published_at, p.created_at,
            (SELECT t.slug FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
             WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category' LIMIT 1) AS desk_slug,
-           (SELECT t.label FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
-            WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category' LIMIT 1) AS desk_name
+           (SELECT GROUP_CONCAT(t.label, ', ') FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
+            WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category') AS desk_name
     FROM ec_posts p
     ${whereSql}
     ORDER BY COALESCE(p.published_at, p.created_at) DESC LIMIT ? OFFSET ?
@@ -71,7 +71,13 @@ export const POST: APIRoute = async ({ request }) => {
   const contentText = String(body.content || '').trim();
   const portable = JSON.stringify(textToPortableText(contentText));
   const status = body.status === 'draft' ? 'draft' : 'published';
-  const deskId = String(body.desk_id || '').trim();
+  const deskIds: string[] = Array.from(
+    new Set(
+      (Array.isArray(body.desk_ids) ? body.desk_ids : body.desk_id ? [body.desk_id] : [])
+        .map((x: unknown) => String(x || '').trim())
+        .filter(Boolean)
+    )
+  );
   const featuredImage = body.featured_image ? JSON.stringify(body.featured_image) : null;
   const publishedAt = status === 'published' ? now : null;
 
@@ -82,7 +88,7 @@ export const POST: APIRoute = async ({ request }) => {
     .bind(id, title, slug, dek, portable, featuredImage, status, publishedAt, now, now)
     .run();
 
-  if (deskId) {
+  for (const deskId of deskIds) {
     await e.DB.prepare(
       `INSERT OR IGNORE INTO content_taxonomies (collection, entry_id, taxonomy_id, status) VALUES ('posts', ?, ?, ?)`
     )
@@ -124,7 +130,14 @@ export const PATCH: APIRoute = async ({ request }) => {
   const contentText = String(body.content || '').trim();
   const portable = JSON.stringify(textToPortableText(contentText));
   const status = body.status === 'draft' ? 'draft' : 'published';
-  const deskId = String(body.desk_id || '').trim();
+  const hasDeskUpdate = body.desk_ids !== undefined || body.desk_id !== undefined;
+  const deskIds: string[] = Array.from(
+    new Set(
+      (Array.isArray(body.desk_ids) ? body.desk_ids : body.desk_id ? [body.desk_id] : [])
+        .map((x: unknown) => String(x || '').trim())
+        .filter(Boolean)
+    )
+  );
   const featuredImage = body.featured_image ? JSON.stringify(body.featured_image) : undefined;
 
   if (featuredImage !== undefined) {
@@ -145,17 +158,19 @@ export const PATCH: APIRoute = async ({ request }) => {
       .run();
   }
 
-  if (deskId) {
+  if (hasDeskUpdate) {
     await e.DB.prepare(
       `DELETE FROM content_taxonomies WHERE collection = 'posts' AND entry_id = ? AND taxonomy_id IN (SELECT id FROM taxonomies WHERE name = 'category')`
     )
       .bind(id)
       .run();
-    await e.DB.prepare(
-      `INSERT OR IGNORE INTO content_taxonomies (collection, entry_id, taxonomy_id, status) VALUES ('posts', ?, ?, ?)`
-    )
-      .bind(id, deskId, status)
-      .run();
+    for (const deskId of deskIds) {
+      await e.DB.prepare(
+        `INSERT OR IGNORE INTO content_taxonomies (collection, entry_id, taxonomy_id, status) VALUES ('posts', ?, ?, ?)`
+      )
+        .bind(id, deskId, status)
+        .run();
+    }
   }
 
   return jsonResponse({ ok: true, id, slug });

@@ -17,7 +17,8 @@ interface Props {
     dek: string;
     content: string;
     status: string;
-    desk_id: string;
+    desk_id?: string;
+    desk_ids?: string[];
     featured_image_json: string;
     featured_image_url: string;
   };
@@ -25,6 +26,13 @@ interface Props {
 }
 
 const { mode, article, desks } = Astro.props;
+const selectedDeskIds = new Set(
+  article?.desk_ids && article.desk_ids.length > 0
+    ? article.desk_ids
+    : article?.desk_id
+    ? [article.desk_id]
+    : []
+);
 ---
 
 <form id="article-editor-form" class="editor-grid">
@@ -151,13 +159,20 @@ const { mode, article, desks } = Astro.props;
   <aside class="editor-side">
     <div class="cms-panel" style="display: grid; gap: 14px;">
       <div>
-        <label class="cms-label" for="desk_id">श्रेणी (Category)</label>
-        <select id="desk_id" class="cms-select">
-          <option value="">श्रेणी चुनें</option>
+        <label class="cms-label">श्रेणियां (Categories)</label>
+        <div class="cat-checklist" role="group" aria-label="श्रेणियां चुनें">
           {desks.map((d) => (
-            <option value={d.id} selected={article?.desk_id === d.id}>{d.name}</option>
+            <label class="cat-check-item">
+              <input
+                type="checkbox"
+                class="desk-checkbox"
+                value={d.id}
+                checked={selectedDeskIds.has(d.id)}
+              />
+              <span>{d.name}</span>
+            </label>
           ))}
-        </select>
+        </div>
       </div>
 
       <div>
@@ -573,13 +588,15 @@ const { mode, article, desks } = Astro.props;
       saveBtn.disabled = true;
       saveMsg.textContent = 'सहेजा जा रहा है...';
 
+      const selectedDesks = Array.from(document.querySelectorAll('.desk-checkbox:checked')).map((el) => el.value);
       const payload = {
         id: articleId || undefined,
         title: titleInput.value.trim(),
         slug: slugInput.value.trim(),
         dek: document.getElementById('dek').value.trim(),
         content: finalContent,
-        desk_id: document.getElementById('desk_id').value,
+        desk_ids: selectedDesks,
+        desk_id: selectedDesks[0] || '',
         status: document.getElementById('status').value,
         featured_image: jsonInput.value ? JSON.parse(jsonInput.value) : null,
       };
@@ -614,6 +631,30 @@ const { mode, article, desks } = Astro.props;
 </script>
 
 <style is:global>
+  .cat-checklist {
+    max-height: 210px;
+    overflow-y: auto;
+    border: 1px solid var(--border-hairline, #d1d5db);
+    border-radius: 6px;
+    padding: 8px 10px;
+    display: grid;
+    gap: 6px;
+    background: #fff;
+  }
+  .cat-check-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .cat-check-item input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--brand-emerald, #0f766e);
+    cursor: pointer;
+  }
   .editor-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; align-items: start; }
   .editor-main { display: grid; gap: 16px; }
   .title-input { font-size: 20px; font-weight: 700; padding: 10px 12px; }
@@ -649,7 +690,31 @@ const { mode, article, desks } = Astro.props;
   .save-msg { margin: 0; font-size: 13px; color: var(--brand-emerald, var(--accent-crimson, #14532d)); font-weight: 600; }
   .mobile-sticky-save { display: none; }
   @media (max-width: 900px) {
-    .editor-grid { grid-template-columns: 1fr; gap: 14px; }
+    .cat-checklist {
+    max-height: 210px;
+    overflow-y: auto;
+    border: 1px solid var(--border-hairline, #d1d5db);
+    border-radius: 6px;
+    padding: 8px 10px;
+    display: grid;
+    gap: 6px;
+    background: #fff;
+  }
+  .cat-check-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .cat-check-item input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--brand-emerald, #0f766e);
+    cursor: pointer;
+  }
+  .editor-grid { grid-template-columns: 1fr; gap: 14px; }
     .title-input { font-size: 17px; }
     .classic-toolbar { position: static; padding: 6px; gap: 4px; }
     .tb-btn { min-height: 36px; padding: 6px 10px; font-size: 14px; }
