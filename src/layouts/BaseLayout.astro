@@ -4,6 +4,7 @@ import Footer from '../components/Footer.astro';
 import FloatingWhatsAppButton from '../components/FloatingWhatsAppButton.astro';
 import GoogleKitHead from '../components/GoogleKitHead.astro';
 import TrafficBeacon from '../components/TrafficBeacon.astro';
+import AdminBar from '../components/AdminBar.astro';
 import '../styles/tokens.css';
 
 interface Props {
@@ -13,6 +14,7 @@ interface Props {
   ogImage?: string;
   ogType?: 'website' | 'article';
   publishedTime?: string;
+  editPostId?: string;
 }
 
 const {
@@ -22,6 +24,7 @@ const {
   ogImage,
   ogType = 'website',
   publishedTime,
+  editPostId,
 } = Astro.props;
 
 const origin = Astro.url.origin;
@@ -75,6 +78,7 @@ const absoluteOgImage = ogImage
     />
   </head>
   <body>
+    <AdminBar editPostId={editPostId} />
     <Header currentPath={currentPath} />
     <main>
       <slot />

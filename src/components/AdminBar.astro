@@ -1,0 +1,118 @@
+---
+import { requireNewsroomAuth } from '../lib/newsroomAuth';
+
+interface Props {
+  editPostId?: string;
+}
+
+const { editPostId } = Astro.props;
+const user = await requireNewsroomAuth(Astro.request);
+---
+
+{user && (
+  <div class="wp-admin-bar" role="region" aria-label="Newsroom Admin Bar">
+    <div class="wp-admin-bar__inner">
+      <div class="wp-admin-bar__left">
+        <a href="/newsroom" class="wp-ab-link wp-ab-brand">Newsroom CMS</a>
+        <a href="/newsroom/articles/new" class="wp-ab-link">+ नई खबर</a>
+        {editPostId && (
+          <a href={`/newsroom/articles/${editPostId}`} class="wp-ab-link wp-ab-edit">
+            ✎ संपादित करें (Edit)
+          </a>
+        )}
+        <a href="/newsroom/google" class="wp-ab-link wp-ab-hide-sm">Google Kit</a>
+      </div>
+      <div class="wp-admin-bar__right">
+        <span class="wp-ab-user wp-ab-hide-sm">{user.email}</span>
+        <button type="button" id="wp-ab-logout" class="wp-ab-btn">लॉगआउट</button>
+      </div>
+    </div>
+  </div>
+)}
+
+{user && (
+  <script is:inline>
+    document.getElementById('wp-ab-logout')?.addEventListener('click', async () => {
+      try {
+        await fetch('/api/newsroom/logout', { method: 'POST' });
+      } catch {}
+      window.location.reload();
+    });
+  </script>
+)}
+
+<style>
+  .wp-admin-bar {
+    background: #1d2327;
+    color: #f0f0f1;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 13px;
+    line-height: 1;
+    border-bottom: 1px solid #32373c;
+    position: sticky;
+    top: 0;
+    z-index: 9999;
+  }
+  .wp-admin-bar__inner {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 0 12px;
+    min-height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .wp-admin-bar__left,
+  .wp-admin-bar__right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .wp-ab-link {
+    color: #f0f0f1;
+    text-decoration: none;
+    padding: 8px 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: 500;
+  }
+  .wp-ab-link:hover {
+    background: #2c3338;
+    color: #72aee6;
+  }
+  .wp-ab-brand {
+    font-weight: 700;
+    color: #ffffff;
+  }
+  .wp-ab-edit {
+    color: #72aee6;
+    font-weight: 600;
+  }
+  .wp-ab-user {
+    color: #c3c4c7;
+    font-size: 12px;
+    padding: 0 8px;
+  }
+  .wp-ab-btn {
+    background: transparent;
+    border: 1px solid #50575e;
+    color: #f0f0f1;
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .wp-ab-btn:hover {
+    background: #b32d2e;
+    border-color: #b32d2e;
+    color: #ffffff;
+  }
+  @media (max-width: 640px) {
+    .wp-ab-hide-sm {
+      display: none;
+    }
+  }
+</style>
