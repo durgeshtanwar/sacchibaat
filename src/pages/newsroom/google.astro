@@ -1,0 +1,529 @@
+---
+import NewsroomLayout from '../../layouts/NewsroomLayout.astro';
+import { requireNewsroomAuth } from '../../lib/newsroomAuth';
+import { getSafeGoogleKitConfig, resolveAdsTxtContent } from '../../lib/googleKit';
+
+const user = await requireNewsroomAuth(Astro.request);
+if (!user) {
+  return Astro.redirect('/sign-in?next=%2Fnewsroom%2Fgoogle');
+}
+
+const config = await getSafeGoogleKitConfig();
+const origin = Astro.url.origin;
+const adsTxtPreview = resolveAdsTxtContent(config);
+const oauthStatus = Astro.url.searchParams.get('connected')
+  ? 'connected'
+  : Astro.url.searchParams.get('oauth_error') || '';
+
+const gscInspectorUrl = `https://search.google.com/search-console/inspect?resource_id=${encodeURIComponent(config.gsc_site_url || origin)}`;
+const pageSpeedUrl = `https://pagespeed.web.dev/analysis?url=${encodeURIComponent(origin)}`;
+---
+
+<NewsroomLayout title="Google Site Kit" activeNav="google">
+  <div style="display:grid; gap:18px; max-width:980px;">
+    {oauthStatus === 'connected' && (
+      <div class="cms-panel" style="border-left:4px solid #16a34a; background:#f0fdf4; color:#14532d; font-weight:600;">
+        Google Account सफलतापूर्वक जुड़ गया है। अब आप अपनी Properties चुनकर लाइव डेटा देख सकते हैं।
+      </div>
+    )}
+    {oauthStatus && oauthStatus !== 'connected' && (
+      <div class="cms-panel" style="border-left:4px solid #dc2626; background:#fef2f2; color:#991b1b; font-weight:600;">
+        Google OAuth त्रुटि: {oauthStatus}
+      </div>
+    )}
+
+    <!-- Status Cards + Quick Tools -->
+    <section class="gkit-status-grid">
+      <div class="cms-panel gkit-status-card">
+        <div class="gkit-card-head">
+          <strong>Search Console</strong>
+          <span class:list={['gkit-badge', config.gsc_verification_code || config.gsc_site_url ? 'is-ok' : 'is-off']}>
+            {config.gsc_verification_code || config.gsc_site_url ? 'Configured' : 'Not Set'}
+          </span>
+        </div>
+        <p class="gkit-muted">
+          {config.gsc_verification_code ? 'Meta Verification Active' : 'Verification code बाकी है'}
+        </p>
+        <a href={gscInspectorUrl} target="_blank" rel="noopener noreferrer" class="gkit-link">
+          URL Inspection खोलें →
+        </a>
+      </div>
+
+      <div class="cms-panel gkit-status-card">
+        <div class="gkit-card-head">
+          <strong>Google Analytics 4</strong>
+          <span class:list={['gkit-badge', config.ga4_measurement_id ? 'is-ok' : 'is-off']}>
+            {config.ga4_measurement_id ? 'Active' : 'Not Set'}
+          </span>
+        </div>
+        <p class="gkit-muted">
+          {config.ga4_measurement_id ? `ID: ${config.ga4_measurement_id}` : 'Measurement ID (G-...) दर्ज करें'}
+        </p>
+        <a href={pageSpeedUrl} target="_blank" rel="noopener noreferrer" class="gkit-link">
+          PageSpeed Insights जांचें →
+        </a>
+      </div>
+
+      <div class="cms-panel gkit-status-card">
+        <div class="gkit-card-head">
+          <strong>Google AdSense</strong>
+          <span class:list={['gkit-badge', config.adsense_publisher_id ? 'is-ok' : 'is-off']}>
+            {config.adsense_publisher_id ? (config.adsense_auto_ads ? 'Auto Ads ON' : 'ID Saved') : 'Not Set'}
+          </span>
+        </div>
+        <p class="gkit-muted">
+          {config.adsense_publisher_id ? config.adsense_publisher_id : 'Publisher ID (ca-pub-...) दर्ज करें'}
+        </p>
+        <span class="gkit-muted" style="font-size:12px;">
+          {config.adsense_auto_ads ? 'Auto Ads स्क्रिप्ट लाइव साइट पर चालू है' : 'Auto Ads बंद है'}
+        </span>
+      </div>
+
+      <div class="cms-panel gkit-status-card">
+        <div class="gkit-card-head">
+          <strong>/ads.txt</strong>
+          <span class:list={['gkit-badge', adsTxtPreview ? 'is-ok' : 'is-off']}>
+            {adsTxtPreview ? 'Live' : 'Empty'}
+          </span>
+        </div>
+        <p class="gkit-muted">
+          {adsTxtPreview ? 'Dynamic ads.txt सक्रिय है' : 'Publisher ID या कस्टम ads.txt जोड़ें'}
+        </p>
+        <a href="/ads.txt" target="_blank" rel="noopener noreferrer" class="gkit-link">
+          /ads.txt लाइव देखें →
+        </a>
+      </div>
+    </section>
+
+    <!-- Google OAuth Account Connection & Live Analytics -->
+    <section class="cms-panel" style="display:grid; gap:14px;">
+      <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
+        <div>
+          <h2 style="margin:0; font-size:18px;">Google Account Connection (Live Analytics)</h2>
+          <p class="gkit-muted" style="margin:4px 0 0;">
+            {config.oauth_connected
+              ? `Connected as ${config.connected_email || 'Google Account'} (read-only Search Console, GA4 & AdSense)`
+              : 'Search Console, GA4 और AdSense की 7d/28d रिपोर्ट देखने के लिए Google Account जोड़ें।'}
+          </p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          {config.oauth_connected ? (
+            <>
+              <button type="button" id="gkit-load-props-btn" class="cms-btn">Properties लोड करें</button>
+              <button type="button" id="gkit-disconnect-btn" class="cms-btn cms-btn-danger">Disconnect</button>
+            </>
+          ) : config.oauth_configured ? (
+            <a href="/api/newsroom/google/connect" class="cms-btn cms-btn-primary">Connect Google Account</a>
+          ) : (
+            <span class="gkit-badge is-off">OAuth Secrets Not Configured (Manual IDs Active)</span>
+          )}
+        </div>
+      </div>
+
+      {config.oauth_connected && (
+        <div id="gkit-oauth-workspace" style="display:grid; gap:16px; border-top:1px solid var(--border-hairline, #e5e7eb); padding-top:14px;">
+          <div id="gkit-props-bar" class="grid-2" style="display:none;">
+            <div>
+              <label class="cms-label" for="gkit-select-gsc">Search Console Property चुनें</label>
+              <select id="gkit-select-gsc" class="cms-select">
+                <option value="">-- चुनें --</option>
+              </select>
+            </div>
+            <div>
+              <label class="cms-label" for="gkit-select-ga4">GA4 Property चुनें</label>
+              <select id="gkit-select-ga4" class="cms-select">
+                <option value="">-- चुनें --</option>
+              </select>
+            </div>
+            <div>
+              <label class="cms-label" for="gkit-select-adsense">AdSense Account चुनें</label>
+              <select id="gkit-select-adsense" class="cms-select">
+                <option value="">-- चुनें --</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="cms-btn gkit-range-btn" data-days="7">पिछले 7 दिन</button>
+              <button type="button" class="cms-btn cms-btn-primary gkit-range-btn" data-days="28">पिछले 28 दिन</button>
+            </div>
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span id="gkit-cache-note" class="gkit-muted" style="font-size:12px;"></span>
+              <button type="button" id="gkit-refresh-btn" class="cms-btn">Refresh Data</button>
+            </div>
+          </div>
+
+          <div id="gkit-kpis" class="gkit-status-grid">
+            <div class="gkit-kpi"><span>Search Clicks</span><strong id="kpi-clicks">—</strong></div>
+            <div class="gkit-kpi"><span>Impressions</span><strong id="kpi-impressions">—</strong></div>
+            <div class="gkit-kpi"><span>GA4 Active Users</span><strong id="kpi-users">—</strong></div>
+            <div class="gkit-kpi"><span>GA4 Page Views</span><strong id="kpi-views">—</strong></div>
+            <div class="gkit-kpi"><span>AdSense Earnings</span><strong id="kpi-earnings">—</strong></div>
+            <div class="gkit-kpi"><span>AdSense RPM</span><strong id="kpi-rpm">—</strong></div>
+          </div>
+
+          <div id="gkit-report-error" class="gkit-muted" style="color:#b91c1c; display:none;"></div>
+
+          <div class="grid-2">
+            <div>
+              <h3 style="margin:0 0 8px; font-size:15px;">Top Search Queries</h3>
+              <div style="overflow-x:auto;">
+                <table class="gkit-table">
+                  <thead><tr><th>Query</th><th>Clicks</th><th>Impr.</th><th>Pos.</th></tr></thead>
+                  <tbody id="gkit-queries-body">
+                    <tr><td colspan="4" class="gkit-muted">डेटा लोड हो रहा है...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div>
+              <h3 style="margin:0 0 8px; font-size:15px;">Top Articles (GA4 / Search)</h3>
+              <div style="overflow-x:auto;">
+                <table class="gkit-table">
+                  <thead><tr><th>Article / Path</th><th>Views</th><th>Users</th></tr></thead>
+                  <tbody id="gkit-pages-body">
+                    <tr><td colspan="3" class="gkit-muted">डेटा लोड हो रहा है...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+
+    <!-- Manual IDs & ads.txt Form -->
+    <form id="gkit-settings-form" class="cms-panel" style="display:grid; gap:16px;">
+      <div>
+        <h2 style="margin:0; font-size:18px;">Manual Google IDs &amp; ads.txt Configuration</h2>
+        <p class="gkit-muted" style="margin:4px 0 0;">
+          बिना OAuth के भी आप नीचे दिए गए IDs से सीधे Verification Meta Tag, GA4, AdSense Auto Ads और /ads.txt सक्रिय कर सकते हैं।
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <label class="cms-label" for="gsc_verification_code">Search Console Verification Code (या पूरा meta tag)</label>
+          <input
+            id="gsc_verification_code"
+            class="cms-input"
+            value={config.gsc_verification_code}
+            placeholder="e.g. abc123xyz..."
+          />
+        </div>
+        <div>
+          <label class="cms-label" for="gsc_site_url">Search Console Property URL</label>
+          <input
+            id="gsc_site_url"
+            class="cms-input"
+            value={config.gsc_site_url}
+            placeholder={`e.g. ${origin}/ या sc-domain:example.com`}
+          />
+        </div>
+        <div>
+          <label class="cms-label" for="ga4_measurement_id">GA4 Measurement ID</label>
+          <input
+            id="ga4_measurement_id"
+            class="cms-input"
+            value={config.ga4_measurement_id}
+            placeholder="G-XXXXXXXXXX"
+          />
+        </div>
+        <div>
+          <label class="cms-label" for="ga4_property_id">GA4 Property ID (Analytics API हेतु)</label>
+          <input
+            id="ga4_property_id"
+            class="cms-input"
+            value={config.ga4_property_id}
+            placeholder="e.g. 412345678"
+          />
+        </div>
+        <div>
+          <label class="cms-label" for="adsense_publisher_id">AdSense Publisher ID</label>
+          <input
+            id="adsense_publisher_id"
+            class="cms-input"
+            value={config.adsense_publisher_id}
+            placeholder="ca-pub-0000000000000000"
+          />
+        </div>
+        <div>
+          <label class="cms-label" for="adsense_auto_ads">AdSense Auto Ads</label>
+          <select id="adsense_auto_ads" class="cms-select">
+            <option value="0" selected={config.adsense_auto_ads === 0}>बंद (Disabled)</option>
+            <option value="1" selected={config.adsense_auto_ads === 1}>चालू (Enabled in &lt;head&gt;)</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label class="cms-label" for="ads_txt_content">
+          ads.txt Content (खाली छोड़ने पर Publisher ID से अपने-आप जनरेट होगा)
+        </label>
+        <textarea
+          id="ads_txt_content"
+          class="cms-textarea"
+          rows="4"
+          placeholder="google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0"
+        >{config.ads_txt_content}</textarea>
+      </div>
+
+      <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+        <button type="submit" class="cms-btn cms-btn-primary">Google Kit सेटिंग्स सहेजें</button>
+        <span id="gkit-save-msg" style="font-weight:700; color:#15803d;"></span>
+      </div>
+    </form>
+  </div>
+</NewsroomLayout>
+
+<script is:inline define:vars={{ oauthConnected: config.oauth_connected }}>
+  (function () {
+    const form = document.getElementById('gkit-settings-form');
+    const msg = document.getElementById('gkit-save-msg');
+    const val = (id) => document.getElementById(id)?.value || '';
+
+    form?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (msg) msg.textContent = 'सहेजा जा रहा है...';
+      try {
+        const res = await fetch('/api/newsroom/google/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            gsc_verification_code: val('gsc_verification_code'),
+            gsc_site_url: val('gsc_site_url'),
+            ga4_measurement_id: val('ga4_measurement_id'),
+            ga4_property_id: val('ga4_property_id'),
+            adsense_publisher_id: val('adsense_publisher_id'),
+            adsense_auto_ads: val('adsense_auto_ads') === '1',
+            ads_txt_content: val('ads_txt_content'),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Save failed');
+        if (msg) {
+          msg.style.color = '#15803d';
+          msg.textContent = 'सेटिंग्स सफलतापूर्वक सहेजी गईं।';
+        }
+        setTimeout(() => window.location.reload(), 600);
+      } catch (err) {
+        if (msg) {
+          msg.style.color = '#b91c1c';
+          msg.textContent = err?.message || 'Error saving settings';
+        }
+      }
+    });
+
+    if (!oauthConnected) return;
+
+    let currentDays = 28;
+    const disconnectBtn = document.getElementById('gkit-disconnect-btn');
+    const loadPropsBtn = document.getElementById('gkit-load-props-btn');
+    const propsBar = document.getElementById('gkit-props-bar');
+    const refreshBtn = document.getElementById('gkit-refresh-btn');
+
+    disconnectBtn?.addEventListener('click', async () => {
+      await fetch('/api/newsroom/google/disconnect', { method: 'POST' });
+      window.location.reload();
+    });
+
+    loadPropsBtn?.addEventListener('click', async () => {
+      loadPropsBtn.textContent = 'Loading...';
+      try {
+        const res = await fetch('/api/newsroom/google/properties');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to load properties');
+
+        const gscSel = document.getElementById('gkit-select-gsc');
+        const ga4Sel = document.getElementById('gkit-select-ga4');
+        const adSel = document.getElementById('gkit-select-adsense');
+
+        if (gscSel) {
+          gscSel.innerHTML = '<option value="">-- Search Console Site --</option>';
+          (data.gscSites || []).forEach((s) => {
+            const opt = document.createElement('option');
+            opt.value = s.siteUrl;
+            opt.textContent = s.siteUrl;
+            gscSel.appendChild(opt);
+          });
+          gscSel.onchange = () => {
+            if (gscSel.value) document.getElementById('gsc_site_url').value = gscSel.value;
+          };
+        }
+
+        if (ga4Sel) {
+          ga4Sel.innerHTML = '<option value="">-- GA4 Property --</option>';
+          (data.ga4Properties || []).forEach((p) => {
+            const opt = document.createElement('option');
+            opt.value = p.propertyId;
+            opt.textContent = p.displayName;
+            ga4Sel.appendChild(opt);
+          });
+          ga4Sel.onchange = () => {
+            if (ga4Sel.value) document.getElementById('ga4_property_id').value = ga4Sel.value;
+          };
+        }
+
+        if (adSel) {
+          adSel.innerHTML = '<option value="">-- AdSense Account --</option>';
+          (data.adsenseAccounts || []).forEach((a) => {
+            const opt = document.createElement('option');
+            opt.value = `ca-${a.publisherId}`;
+            opt.textContent = `${a.displayName} (${a.publisherId})`;
+            adSel.appendChild(opt);
+          });
+          adSel.onchange = () => {
+            if (adSel.value) document.getElementById('adsense_publisher_id').value = adSel.value;
+          };
+        }
+
+        if (propsBar) propsBar.style.display = 'grid';
+      } catch (err) {
+        alert(err?.message || 'Properties लोड करने में त्रुटि');
+      } finally {
+        loadPropsBtn.textContent = 'Properties लोड करें';
+      }
+    });
+
+    async function loadReport(days, forceRefresh) {
+      currentDays = days;
+      const errBox = document.getElementById('gkit-report-error');
+      const cacheNote = document.getElementById('gkit-cache-note');
+      if (errBox) errBox.style.display = 'none';
+
+      try {
+        const res = await fetch(`/api/newsroom/google/report?days=${days}${forceRefresh ? '&refresh=1' : ''}`);
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          if (errBox) {
+            errBox.textContent = data.error || 'Report unavailable';
+            errBox.style.display = 'block';
+          }
+          return;
+        }
+
+        document.getElementById('kpi-clicks').textContent = data.gsc ? String(data.gsc.clicks) : '—';
+        document.getElementById('kpi-impressions').textContent = data.gsc ? String(data.gsc.impressions) : '—';
+        document.getElementById('kpi-users').textContent = data.ga4 ? String(data.ga4.activeUsers) : '—';
+        document.getElementById('kpi-views').textContent = data.ga4 ? String(data.ga4.pageViews) : '—';
+        document.getElementById('kpi-earnings').textContent = data.adsense ? `${data.adsense.currency} ${data.adsense.earnings}` : '—';
+        document.getElementById('kpi-rpm').textContent = data.adsense ? `${data.adsense.currency} ${data.adsense.rpm}` : '—';
+
+        if (cacheNote && data.fetchedAt) {
+          const dt = new Date(data.fetchedAt).toLocaleString('en-IN');
+          cacheNote.textContent = `${data.cached ? 'Cached' : 'Live'} • ${dt}`;
+        }
+
+        const qBody = document.getElementById('gkit-queries-body');
+        if (qBody) {
+          const rows = data.gsc?.topQueries || [];
+          qBody.innerHTML = rows.length
+            ? rows.map((r) => `<tr><td>${r.query}</td><td>${r.clicks}</td><td>${r.impressions}</td><td>${r.position}</td></tr>`).join('')
+            : '<tr><td colspan="4" class="gkit-muted">कोई डेटा नहीं मिला</td></tr>';
+        }
+
+        const pBody = document.getElementById('gkit-pages-body');
+        if (pBody) {
+          const gaRows = data.ga4?.topPages || [];
+          const gscRows = data.gsc?.topPages || [];
+          if (gaRows.length) {
+            pBody.innerHTML = gaRows.map((r) => `<tr><td>${r.path}</td><td>${r.views}</td><td>${r.users}</td></tr>`).join('');
+          } else if (gscRows.length) {
+            pBody.innerHTML = gscRows.map((r) => `<tr><td>${r.page}</td><td>${r.clicks} clicks</td><td>${r.impressions} impr</td></tr>`).join('');
+          } else {
+            pBody.innerHTML = '<tr><td colspan="3" class="gkit-muted">कोई डेटा नहीं मिला</td></tr>';
+          }
+        }
+      } catch (err) {
+        if (errBox) {
+          errBox.textContent = err?.message || 'Report fetch failed';
+          errBox.style.display = 'block';
+        }
+      }
+    }
+
+    document.querySelectorAll('.gkit-range-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.gkit-range-btn').forEach((b) => b.classList.remove('cms-btn-primary'));
+        btn.classList.add('cms-btn-primary');
+        loadReport(Number(btn.getAttribute('data-days') || 28), false);
+      });
+    });
+
+    refreshBtn?.addEventListener('click', () => loadReport(currentDays, true));
+    loadReport(28, false);
+  })();
+</script>
+
+<style>
+  .gkit-status-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+  }
+  .gkit-status-card {
+    display: grid;
+    gap: 8px;
+  }
+  .gkit-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .gkit-badge {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 999px;
+  }
+  .gkit-badge.is-ok {
+    background: #dcfce7;
+    color: #166534;
+  }
+  .gkit-badge.is-off {
+    background: #f3f4f6;
+    color: #4b5563;
+  }
+  .gkit-muted {
+    margin: 0;
+    color: var(--ink-muted, #4b5563);
+    font-size: 13px;
+  }
+  .gkit-link {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--brand-emerald, #0f766e);
+    text-decoration: none;
+  }
+  .gkit-link:hover {
+    text-decoration: underline;
+  }
+  .gkit-kpi {
+    border: 1px solid var(--border-hairline, #e5e7eb);
+    border-radius: 8px;
+    padding: 12px;
+    display: grid;
+    gap: 4px;
+    background: #fafafa;
+  }
+  .gkit-kpi span {
+    font-size: 12px;
+    color: var(--ink-muted, #4b5563);
+  }
+  .gkit-kpi strong {
+    font-size: 20px;
+  }
+  .gkit-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .gkit-table th,
+  .gkit-table td {
+    text-align: left;
+    padding: 8px 6px;
+    border-bottom: 1px solid var(--border-hairline, #e5e7eb);
+  }
+</style>

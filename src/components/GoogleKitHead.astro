@@ -1,0 +1,32 @@
+---
+import { getPublicGoogleKitConfig, normalizeAdSenseClientId } from '../lib/googleKit';
+
+const gkit = await getPublicGoogleKitConfig();
+const gscCode = gkit?.gsc_verification_code?.trim() || '';
+const ga4Id = gkit?.ga4_measurement_id?.trim() || '';
+const adSenseClient = gkit?.adsense_auto_ads === 1 ? normalizeAdSenseClientId(gkit.adsense_publisher_id || '') : '';
+---
+
+{gscCode && <meta name="google-site-verification" content={gscCode} />}
+
+{ga4Id && (
+  <>
+    <script async src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(ga4Id)}`}></script>
+    <script is:inline define:vars={{ ga4Id }}>
+      window.dataLayer = window.dataLayer || [];
+      function gtag() {
+        dataLayer.push(arguments);
+      }
+      gtag('js', new Date());
+      gtag('config', ga4Id);
+    </script>
+  </>
+)}
+
+{adSenseClient && (
+  <script
+    async
+    src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(adSenseClient)}`}
+    crossorigin="anonymous"
+  ></script>
+)}
