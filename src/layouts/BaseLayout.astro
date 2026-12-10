@@ -5,6 +5,7 @@ import FloatingWhatsAppButton from '../components/FloatingWhatsAppButton.astro';
 import GoogleKitHead from '../components/GoogleKitHead.astro';
 import TrafficBeacon from '../components/TrafficBeacon.astro';
 import AdminBar from '../components/AdminBar.astro';
+import LiveBreakingStrip from '../components/LiveBreakingStrip.astro';
 import '../styles/tokens.css';
 
 interface Props {
@@ -80,6 +81,7 @@ const absoluteOgImage = ogImage
   <body>
     <AdminBar editPostId={editPostId} />
     <Header currentPath={currentPath} />
+    <LiveBreakingStrip />
     <main>
       <slot />
     </main>

@@ -1,0 +1,77 @@
+---
+import { getActiveLiveArticles } from '../lib/liveUpdates';
+
+const liveArticles = await getActiveLiveArticles(2);
+---
+
+{liveArticles.length > 0 && (
+  <div class="live-breaking-bar" role="region" aria-label="Live Developing News">
+    <div class="container live-breaking-bar__inner">
+      <span class="live-breaking-pill">
+        <span class="live-breaking-dot" aria-hidden="true"></span>
+        LIVE
+      </span>
+      <div class="live-breaking-links">
+        {liveArticles.map((a, idx) => (
+          <>
+            {idx > 0 && <span class="live-breaking-sep">•</span>}
+            <a href={`/${a.year}/${a.month}/${a.day}/${a.slug}`}>{a.title}</a>
+          </>
+        ))}
+      </div>
+    </div>
+  </div>
+)}
+
+<style>
+  .live-breaking-bar {
+    background: #991b1b;
+    color: #ffffff;
+    border-bottom: 1px solid #7f1d1d;
+    font-size: 13px;
+  }
+  .live-breaking-bar__inner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+    overflow-x: auto;
+  }
+  .live-breaking-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: #ffffff;
+    color: #991b1b;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 4px;
+    letter-spacing: 0.05em;
+    flex-shrink: 0;
+  }
+  .live-breaking-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #dc2626;
+  }
+  .live-breaking-links {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+  }
+  .live-breaking-links a {
+    color: #ffffff;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .live-breaking-links a:hover {
+    text-decoration: underline;
+  }
+  .live-breaking-sep {
+    opacity: 0.6;
+  }
+</style>

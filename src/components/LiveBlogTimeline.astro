@@ -1,0 +1,254 @@
+---
+import { getLiveUpdates, isPostLive } from '../lib/liveUpdates';
+
+interface Props {
+  postId: string;
+  headline: string;
+  url: string;
+}
+
+const { postId, headline, url } = Astro.props;
+const [isLive, updates] = await Promise.all([isPostLive(postId), getLiveUpdates(postId, 100)]);
+const showTimeline = isLive || updates.length > 0;
+
+const liveBlogJsonLd = showTimeline
+  ? JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'LiveBlogPosting',
+      headline,
+      url,
+      coverageStartTime: updates[updates.length - 1]?.created_at || new Date().toISOString(),
+      liveBlogUpdate: updates.slice(0, 20).map((u) => ({
+        '@type': 'BlogPosting',
+        headline: u.title || headline,
+        datePublished: u.created_at,
+        articleBody: u.body_html.replace(/<[^>]+>/g, ' ').trim(),
+      })),
+    })
+  : '';
+---
+
+{showTimeline && (
+  <section class="live-blog-box" id="live-blog-timeline" data-post-id={postId} data-latest-id={updates[0]?.id || ''}>
+    {liveBlogJsonLd && <script type="application/ld+json" set:html={liveBlogJsonLd} />}
+
+    <div class="live-blog-head">
+      <div class="live-blog-badge-wrap">
+        {isLive && (
+          <span class="live-pulse-pill">
+            <span class="live-dot" aria-hidden="true"></span>
+            LIVE UPDATES
+          </span>
+        )}
+        <span class="live-count-note" id="live-count-note">
+          {updates.length} अपडेट्स
+        </span>
+      </div>
+      <button type="button" id="live-new-btn" class="live-new-btn" hidden>
+        नए अपडेट उपलब्ध हैं — लोड करें ↻
+      </button>
+    </div>
+
+    <div id="live-timeline-items" class="live-timeline-items">
+      {updates.length === 0 ? (
+        <p class="live-empty">लाइव कवरेज शुरू हो चुकी है। ताज़ा अपडेट्स जल्द ही यहाँ दिखाई देंगे।</p>
+      ) : (
+        updates.map((u) => (
+          <article class:list={['live-item', { 'is-pinned': u.is_pinned === 1 }]}>
+            <div class="live-item-meta">
+              {u.is_pinned === 1 && <span class="live-pin-badge">मुख्य बिंदु</span>}
+              <time datetime={u.created_at}>
+                {new Date(u.created_at).toLocaleString('en-IN', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  day: '2-digit',
+                  month: 'short',
+                })}
+              </time>
+              {u.author_name && <span>• {u.author_name}</span>}
+            </div>
+            {u.title && <h3 class="live-item-title">{u.title}</h3>}
+            <div class="live-item-body" set:html={u.body_html} />
+          </article>
+        ))
+      )}
+    </div>
+  </section>
+)}
+
+{isLive && (
+  <script is:inline define:vars={{ postId }}>
+    (function () {
+      const box = document.getElementById('live-blog-timeline');
+      const itemsEl = document.getElementById('live-timeline-items');
+      const newBtn = document.getElementById('live-new-btn');
+      const countEl = document.getElementById('live-count-note');
+      if (!box || !itemsEl || !newBtn) return;
+
+      let latestData = null;
+
+      function renderItems(updates) {
+        if (!updates || !updates.length) return;
+        itemsEl.innerHTML = updates
+          .map((u) => {
+            const dt = new Date(u.created_at).toLocaleString('en-IN', {
+              hour: '2-digit',
+              minute: '2-digit',
+              day: '2-digit',
+              month: 'short',
+            });
+            return `<article class="live-item ${u.is_pinned === 1 ? 'is-pinned' : ''}">
+              <div class="live-item-meta">
+                ${u.is_pinned === 1 ? '<span class="live-pin-badge">मुख्य बिंदु</span>' : ''}
+                <time datetime="${u.created_at}">${dt}</time>
+                ${u.author_name ? `<span>• ${u.author_name}</span>` : ''}
+              </div>
+              ${u.title ? `<h3 class="live-item-title">${u.title}</h3>` : ''}
+              <div class="live-item-body">${u.body_html}</div>
+            </article>`;
+          })
+          .join('');
+        box.setAttribute('data-latest-id', updates[0]?.id || '');
+        if (countEl) countEl.textContent = `${updates.length} अपडेट्स`;
+        newBtn.hidden = true;
+      }
+
+      newBtn.addEventListener('click', () => {
+        if (latestData) renderItems(latestData);
+      });
+
+      window.setInterval(async () => {
+        try {
+          const res = await fetch(`/api/live/${encodeURIComponent(postId)}`);
+          const data = await res.json();
+          const currentTop = box.getAttribute('data-latest-id') || '';
+          const nextTop = data?.updates?.[0]?.id || '';
+          if (data?.ok && nextTop && nextTop !== currentTop) {
+            latestData = data.updates;
+            newBtn.hidden = false;
+          }
+        } catch {}
+      }, 45000);
+    })();
+  </script>
+)}
+
+<style>
+  .live-blog-box {
+    border: 1px solid #fecaca;
+    border-top: 4px solid #dc2626;
+    border-radius: 10px;
+    background: #fffafa;
+    padding: 18px 20px;
+    display: grid;
+    gap: 14px;
+  }
+  .live-blog-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    border-bottom: 1px solid #fee2e2;
+    padding-bottom: 10px;
+  }
+  .live-blog-badge-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .live-pulse-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #dc2626;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+  }
+  .live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ffffff;
+    animation: livePulse 1.4s infinite;
+  }
+  @keyframes livePulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+  .live-count-note {
+    font-size: 12px;
+    font-weight: 700;
+    color: #7f1d1d;
+  }
+  .live-new-btn {
+    background: #dc2626;
+    color: #ffffff;
+    border: none;
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .live-timeline-items {
+    display: grid;
+    gap: 12px;
+    border-left: 2px solid #fca5a5;
+    padding-left: 16px;
+  }
+  .live-item {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 12px 14px;
+    display: grid;
+    gap: 6px;
+  }
+  .live-item.is-pinned {
+    border-color: #f59e0b;
+    background: #fffbeb;
+  }
+  .live-item-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #b91c1c;
+  }
+  .live-pin-badge {
+    background: #fef3c7;
+    color: #92400e;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 11px;
+  }
+  .live-item-title {
+    margin: 0;
+    font-size: 16px;
+    line-height: 1.4;
+    color: #111827;
+  }
+  .live-item-body {
+    font-size: 14px;
+    line-height: 1.65;
+    color: #1f2937;
+  }
+  .live-item-body :global(p) {
+    margin: 0 0 8px;
+  }
+  .live-item-body :global(p:last-child) {
+    margin-bottom: 0;
+  }
+  .live-empty {
+    margin: 0;
+    font-size: 13px;
+    color: #4b5563;
+  }
+</style>

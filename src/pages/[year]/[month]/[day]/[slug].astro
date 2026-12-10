@@ -4,6 +4,7 @@ import AdSlot from '../../../../components/AdSlot.astro';
 import SocialShareBar from '../../../../components/SocialShareBar.astro';
 import WhatsAppStoryCard from '../../../../components/WhatsAppStoryCard.astro';
 import ArticleViewCount from '../../../../components/ArticleViewCount.astro';
+import LiveBlogTimeline from '../../../../components/LiveBlogTimeline.astro';
 import { getAdsByPlacement, injectMidArticleAds } from '../../../../lib/adManager';
 import { getNewsroomSettings } from '../../../../lib/newsroomSettings';
 import {
@@ -115,6 +116,8 @@ const canonicalUrl = `${Astro.url.origin}${articleUrl(article)}`;
             {article.featured_image_caption && <figcaption>{article.featured_image_caption}</figcaption>}
           </figure>
         )}
+
+        <LiveBlogTimeline postId={article.id} headline={article.title} url={canonicalUrl} />
 
         <div class="sb-prose" set:html={renderedBodyHtml} />
 

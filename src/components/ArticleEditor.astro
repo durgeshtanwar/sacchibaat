@@ -17,6 +17,7 @@ interface Props {
     dek: string;
     content: string;
     status: string;
+    is_live?: number;
     desk_id?: string;
     desk_ids?: string[];
     featured_image_json: string;
@@ -184,6 +185,14 @@ const selectedDeskIds = new Set(
       </div>
 
       <div>
+        <label class="cms-label" for="is_live">🔴 Live Blog Mode (लगातार अपडेट्स)</label>
+        <select id="is_live" class="cms-select">
+          <option value="0" selected={!article || Number(article.is_live ?? 0) === 0}>सामान्य खबर (Standard)</option>
+          <option value="1" selected={Number(article?.is_live ?? 0) === 1}>🔴 Live Blog चालू</option>
+        </select>
+      </div>
+
+      <div>
         <label class="cms-label" for="image_file">मुख्य चित्र (Featured Image)</label>
         <input id="image_file" type="file" accept="image/*" class="sr-only-file" />
         <div class="featured-img-actions">
@@ -226,6 +235,41 @@ const selectedDeskIds = new Set(
     </button>
   </div>
 </form>
+{mode === 'edit' && article?.id && (
+  <section class="cms-panel" style="margin-top:20px; display:grid; gap:14px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <div>
+        <h2 style="margin:0; font-size:17px;">🔴 Live Updates (लगातार ब्रेकिंग अपडेट्स जोड़ें)</h2>
+        <p style="margin:2px 0 0; font-size:12px; color:var(--ink-muted, #4b5563);">
+          बिना मुख्य खबर बदले तुरंत टाइमस्टैम्प के साथ नया अपडेट प्रकाशित करें।
+        </p>
+      </div>
+    </div>
+    <form id="live-update-form" style="display:grid; gap:10px;">
+      <div style="display:grid; grid-template-columns:1fr auto; gap:10px; align-items:end;">
+        <div>
+          <label class="cms-label" for="live-upd-title">अपडेट शीर्षक (वैकल्पिक)</label>
+          <input id="live-upd-title" class="cms-input" placeholder="e.g. सीमा पर ताज़ा स्थिति / आधिकारिक बयान" />
+        </div>
+        <label style="display:flex; align-items:center; gap:6px; font-size:13px; font-weight:600; padding-bottom:8px; cursor:pointer;">
+          <input type="checkbox" id="live-upd-pinned" />
+          <span>मुख्य बिंदु (Pin)</span>
+        </label>
+      </div>
+      <div>
+        <label class="cms-label" for="live-upd-body">लाइव अपडेट विवरण *</label>
+        <textarea id="live-upd-body" class="cms-textarea" rows="3" placeholder="ताज़ा घटनाक्रम लिखें..." required></textarea>
+      </div>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <button type="submit" id="live-upd-submit" class="cms-btn cms-btn-primary">+ लाइव अपडेट पब्लिश करें</button>
+        <span id="live-upd-msg" style="font-size:13px; font-weight:700; color:#15803d;"></span>
+      </div>
+    </form>
+    <div id="live-updates-list" style="display:grid; gap:10px; border-top:1px solid var(--border-hairline, #e5e7eb); padding-top:12px;">
+      <p style="margin:0; font-size:13px; color:var(--ink-muted, #6b7280);">अपडेट्स लोड हो रहे हैं...</p>
+    </div>
+  </section>
+)}
 <MediaPickerModal />
 
 <script is:inline define:vars={{ mode, articleId: article?.id || '' }}>
@@ -598,6 +642,7 @@ const selectedDeskIds = new Set(
         desk_ids: selectedDesks,
         desk_id: selectedDesks[0] || '',
         status: document.getElementById('status').value,
+        is_live: document.getElementById('is_live')?.value === '1',
         featured_image: jsonInput.value ? JSON.parse(jsonInput.value) : null,
       };
 
@@ -627,6 +672,81 @@ const selectedDeskIds = new Set(
         saveMsg.textContent = data.error || 'त्रुटि हुई।';
       }
     });
+
+    // Live Blog Updates Manager (edit mode)
+    const liveForm = document.getElementById('live-update-form');
+    const liveList = document.getElementById('live-updates-list');
+    const liveMsg = document.getElementById('live-upd-msg');
+
+    async function loadLiveUpdates() {
+      if (!liveList || !articleId) return;
+      try {
+        const res = await fetch(`/api/newsroom/live-updates?postId=${encodeURIComponent(articleId)}`);
+        const data = await res.json();
+        const items = data.updates || [];
+        if (!items.length) {
+          liveList.innerHTML = '<p style="margin:0; font-size:13px; color:#6b7280;">अभी कोई लाइव अपडेट नहीं जोड़ा गया है।</p>';
+          return;
+        }
+        liveList.innerHTML = items
+          .map((u) => {
+            const dt = new Date(u.created_at).toLocaleString('en-IN');
+            return `<div style="border:1px solid #e5e7eb; border-radius:8px; padding:10px 12px; display:flex; justify-content:space-between; gap:12px; align-items:start; background:${u.is_pinned ? '#fffbeb' : '#fafafa'};">
+              <div style="display:grid; gap:4px;">
+                <div style="font-size:12px; color:#6b7280;">${u.is_pinned ? '📌 Pinned • ' : ''}${dt} • ${u.author_name}</div>
+                ${u.title ? `<strong style="font-size:14px;">${u.title}</strong>` : ''}
+                <div style="font-size:13px;">${u.body_html}</div>
+              </div>
+              <button type="button" class="cms-btn cms-btn-danger live-del-btn" data-id="${u.id}" style="padding:4px 8px; font-size:12px;">हटाएं</button>
+            </div>`;
+          })
+          .join('');
+
+        liveList.querySelectorAll('.live-del-btn').forEach((delBtn) => {
+          delBtn.addEventListener('click', async () => {
+            await fetch('/api/newsroom/live-updates', {
+              method: 'DELETE',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: delBtn.getAttribute('data-id') }),
+            });
+            loadLiveUpdates();
+          });
+        });
+      } catch {}
+    }
+
+    if (liveForm && articleId) {
+      loadLiveUpdates();
+      liveForm.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        if (liveMsg) liveMsg.textContent = 'पब्लिश हो रहा है...';
+        const titleEl = document.getElementById('live-upd-title');
+        const bodyEl = document.getElementById('live-upd-body');
+        const pinEl = document.getElementById('live-upd-pinned');
+        const res = await fetch('/api/newsroom/live-updates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            postId: articleId,
+            title: titleEl.value.trim(),
+            body: bodyEl.value.trim(),
+            is_pinned: Boolean(pinEl?.checked),
+          }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          titleEl.value = '';
+          bodyEl.value = '';
+          if (pinEl) pinEl.checked = false;
+          if (liveMsg) liveMsg.textContent = 'लाइव अपडेट पब्लिश हो गया!';
+          const isLiveSel = document.getElementById('is_live');
+          if (isLiveSel) isLiveSel.value = '1';
+          loadLiveUpdates();
+        } else if (liveMsg) {
+          liveMsg.textContent = data.error || 'त्रुटि हुई।';
+        }
+      });
+    }
   })();
 </script>
 

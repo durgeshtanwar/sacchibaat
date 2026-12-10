@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import { requireNewsroomAuth, jsonResponse } from '../../../lib/newsroomAuth';
 import { textToPortableText } from '../../../lib/portableText';
 import { toHinglishSlug } from '../../../lib/hinglishSlug';
+import { ensureLiveBlogSchema } from '../../../lib/liveUpdates';
 
 function slugify(input: string): string {
   return toHinglishSlug(input, 80);
@@ -71,6 +72,7 @@ export const POST: APIRoute = async ({ request }) => {
   const contentText = String(body.content || '').trim();
   const portable = JSON.stringify(textToPortableText(contentText));
   const status = body.status === 'draft' ? 'draft' : 'published';
+  const isLive = body.is_live ? 1 : 0;
   const deskIds: string[] = Array.from(
     new Set(
       (Array.isArray(body.desk_ids) ? body.desk_ids : body.desk_id ? [body.desk_id] : [])
@@ -81,11 +83,12 @@ export const POST: APIRoute = async ({ request }) => {
   const featuredImage = body.featured_image ? JSON.stringify(body.featured_image) : null;
   const publishedAt = status === 'published' ? now : null;
 
+  await ensureLiveBlogSchema(e.DB);
   await e.DB.prepare(
-    `INSERT INTO ec_posts (id, title, slug, excerpt, content, featured_image, status, published_at, created_at, updated_at, locale)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'hi')`
+    `INSERT INTO ec_posts (id, title, slug, excerpt, content, featured_image, status, is_live, published_at, created_at, updated_at, locale)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'hi')`
   )
-    .bind(id, title, slug, dek, portable, featuredImage, status, publishedAt, now, now)
+    .bind(id, title, slug, dek, portable, featuredImage, status, isLive, publishedAt, now, now)
     .run();
 
   for (const deskId of deskIds) {
@@ -130,6 +133,7 @@ export const PATCH: APIRoute = async ({ request }) => {
   const contentText = String(body.content || '').trim();
   const portable = JSON.stringify(textToPortableText(contentText));
   const status = body.status === 'draft' ? 'draft' : 'published';
+  const isLive = body.is_live ? 1 : 0;
   const hasDeskUpdate = body.desk_ids !== undefined || body.desk_id !== undefined;
   const deskIds: string[] = Array.from(
     new Set(
@@ -140,21 +144,22 @@ export const PATCH: APIRoute = async ({ request }) => {
   );
   const featuredImage = body.featured_image ? JSON.stringify(body.featured_image) : undefined;
 
+  await ensureLiveBlogSchema(e.DB);
   if (featuredImage !== undefined) {
     await e.DB.prepare(
-      `UPDATE ec_posts SET title = ?, slug = ?, excerpt = ?, content = ?, featured_image = ?, status = ?,
+      `UPDATE ec_posts SET title = ?, slug = ?, excerpt = ?, content = ?, featured_image = ?, status = ?, is_live = ?,
        published_at = CASE WHEN ? = 'published' AND published_at IS NULL THEN ? ELSE published_at END,
        updated_at = ? WHERE id = ?`
     )
-      .bind(title, slug, dek, portable, featuredImage, status, status, now, now, id)
+      .bind(title, slug, dek, portable, featuredImage, status, isLive, status, now, now, id)
       .run();
   } else {
     await e.DB.prepare(
-      `UPDATE ec_posts SET title = ?, slug = ?, excerpt = ?, content = ?, status = ?,
+      `UPDATE ec_posts SET title = ?, slug = ?, excerpt = ?, content = ?, status = ?, is_live = ?,
        published_at = CASE WHEN ? = 'published' AND published_at IS NULL THEN ? ELSE published_at END,
        updated_at = ? WHERE id = ?`
     )
-      .bind(title, slug, dek, portable, status, status, now, now, id)
+      .bind(title, slug, dek, portable, status, isLive, status, now, now, id)
       .run();
   }
 

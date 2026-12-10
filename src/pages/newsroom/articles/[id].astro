@@ -3,6 +3,7 @@ import NewsroomLayout from '../../../layouts/NewsroomLayout.astro';
 import ArticleEditor from '../../../components/ArticleEditor.astro';
 import { env } from 'cloudflare:workers';
 import { portableTextToEditableHtml } from '../../../lib/portableText';
+import { isPostLive } from '../../../lib/liveUpdates';
 
 const { id } = Astro.params;
 const e = env as any;
@@ -47,6 +48,7 @@ try {
     const [yr, mo, dy] = dateStr.split('-');
     const slugVal = String(row.slug || '');
     const viewUrl = yr && mo && dy && slugVal ? `/${yr}/${mo}/${dy}/${slugVal}` : (slugVal ? `/posts/${slugVal}` : '');
+    const isLive = await isPostLive(String(id));
     articleData = {
       id: String(row.id),
       title: String(row.title || ''),
@@ -55,6 +57,7 @@ try {
       dek: String(row.excerpt || ''),
       content: portableTextToEditableHtml(String(row.content || '')),
       status: String(row.status || 'published'),
+      is_live: isLive ? 1 : 0,
       desk_id: deskIds[0] || '',
       desk_ids: deskIds,
       featured_image_json: rawImg.startsWith('{') ? rawImg : '',
