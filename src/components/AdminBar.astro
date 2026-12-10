@@ -10,10 +10,10 @@ const user = await requireNewsroomAuth(Astro.request);
 ---
 
 {user && (
-  <div class="wp-admin-bar" role="region" aria-label="Newsroom Admin Bar">
+  <div class="wp-admin-bar" role="region" aria-label="TectraCMS Admin Bar">
     <div class="wp-admin-bar__inner">
       <div class="wp-admin-bar__left">
-        <a href="/newsroom" class="wp-ab-link wp-ab-brand">Newsroom CMS</a>
+        <a href="/newsroom" class="wp-ab-link wp-ab-brand">TectraCMS</a>
         <a href="/newsroom/articles/new" class="wp-ab-link">+ नई खबर</a>
         {editPostId && (
           <a href={`/newsroom/articles/${editPostId}`} class="wp-ab-link wp-ab-edit">
