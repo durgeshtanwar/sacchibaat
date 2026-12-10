@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { requireNewsroomAuth } from '../../../../lib/newsroomAuth';
-import { saveGoogleOAuthTokens } from '../../../../lib/googleKit';
+import { autoConfigureGoogleKitFromOAuth, saveGoogleOAuthTokens } from '../../../../lib/googleKit';
 
 function getCookie(header: string | null, name: string): string {
   if (!header) return '';
@@ -84,6 +84,12 @@ export const GET: APIRoute = async ({ request }) => {
       refresh_token: tokenJson.refresh_token ? String(tokenJson.refresh_token) : undefined,
       expires_in: Number(tokenJson.expires_in || 3600),
     });
+
+    try {
+      await autoConfigureGoogleKitFromOAuth(String(tokenJson.access_token), url.origin);
+    } catch {
+      // Auto-fill is best-effort; tokens are already saved
+    }
 
     return new Response(null, {
       status: 302,

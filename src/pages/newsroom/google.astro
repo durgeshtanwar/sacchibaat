@@ -357,11 +357,17 @@ const pageSpeedUrl = `https://pagespeed.web.dev/analysis?url=${encodeURIComponen
           (data.ga4Properties || []).forEach((p) => {
             const opt = document.createElement('option');
             opt.value = p.propertyId;
-            opt.textContent = p.displayName;
+            opt.dataset.measurementId = p.measurementId || '';
+            opt.textContent = p.measurementId ? `${p.displayName} • ${p.measurementId}` : p.displayName;
             ga4Sel.appendChild(opt);
           });
           ga4Sel.onchange = () => {
-            if (ga4Sel.value) document.getElementById('ga4_property_id').value = ga4Sel.value;
+            if (ga4Sel.value) {
+              document.getElementById('ga4_property_id').value = ga4Sel.value;
+              const selected = ga4Sel.options[ga4Sel.selectedIndex];
+              const mId = selected?.dataset?.measurementId || '';
+              if (mId) document.getElementById('ga4_measurement_id').value = mId;
+            }
           };
         }
 

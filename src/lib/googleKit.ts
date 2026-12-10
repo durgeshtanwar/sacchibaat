@@ -7,6 +7,7 @@ export const GOOGLE_KIT_SCOPES = [
   'https://www.googleapis.com/auth/webmasters.readonly',
   'https://www.googleapis.com/auth/analytics.readonly',
   'https://www.googleapis.com/auth/adsense.readonly',
+  'https://www.googleapis.com/auth/siteverification',
 ];
 
 export interface GoogleKitPublicConfig {
@@ -364,7 +365,7 @@ export async function getValidAccessToken(): Promise<{
 export async function listGoogleProperties(accessToken: string) {
   const headers = { Authorization: `Bearer ${accessToken}` };
 
-  const [gscSites, ga4Properties, adsenseAccounts] = await Promise.all([
+  const [gscSites, rawGa4Properties, adsenseAccounts] = await Promise.all([
     fetch('https://www.googleapis.com/webmasters/v3/sites', { headers })
       .then(async (r) => (r.ok ? ((await r.json()) as any)?.siteEntry || [] : []))
       .catch(() => []),
@@ -387,6 +388,30 @@ export async function listGoogleProperties(accessToken: string) {
       .catch(() => []),
   ]);
 
+  // Fetch GA4 web data streams (up to 10 properties) to auto-discover G-XXXX Measurement IDs
+  const ga4Properties = await Promise.all(
+    rawGa4Properties.slice(0, 10).map(async (p) => {
+      try {
+        const res = await fetch(
+          `https://analyticsadmin.googleapis.com/v1beta/properties/${encodeURIComponent(p.propertyId)}/dataStreams`,
+          { headers }
+        );
+        if (!res.ok) return { ...p, measurementId: '', defaultUri: '' };
+        const json = (await res.json()) as any;
+        const webStream = ((json?.dataStreams || []) as any[]).find(
+          (s) => s.type === 'WEB_DATA_STREAM' && s.webStreamData?.measurementId
+        );
+        return {
+          ...p,
+          measurementId: String(webStream?.webStreamData?.measurementId || ''),
+          defaultUri: String(webStream?.webStreamData?.defaultUri || ''),
+        };
+      } catch {
+        return { ...p, measurementId: '', defaultUri: '' };
+      }
+    })
+  );
+
   return {
     gscSites: (gscSites as any[]).map((s) => ({
       siteUrl: String(s.siteUrl || ''),
@@ -399,6 +424,85 @@ export async function listGoogleProperties(accessToken: string) {
       publisherId: String(a.name || '').replace(/^accounts\//, ''),
     })),
   };
+}
+
+function normalizeHost(urlOrHost: string): string {
+  try {
+    const u = urlOrHost.includes('://') ? new URL(urlOrHost) : new URL(`https://${urlOrHost}`);
+    return u.hostname.replace(/^www\./i, '').toLowerCase();
+  } catch {
+    return urlOrHost.replace(/^sc-domain:/i, '').replace(/^www\./i, '').toLowerCase();
+  }
+}
+
+export async function autoConfigureGoogleKitFromOAuth(accessToken: string, siteOrigin: string): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+  const existing = await getInternalConfig();
+  const targetHost = normalizeHost(siteOrigin);
+
+  const props = await listGoogleProperties(accessToken);
+
+  let gscSiteUrl = existing?.gsc_site_url || '';
+  if (!gscSiteUrl && props.gscSites.length > 0) {
+    const matched =
+      props.gscSites.find((s) => normalizeHost(s.siteUrl) === targetHost) ||
+      (props.gscSites.length === 1 ? props.gscSites[0] : null);
+    if (matched) gscSiteUrl = matched.siteUrl;
+  }
+
+  let ga4PropertyId = existing?.ga4_property_id || '';
+  let ga4MeasurementId = existing?.ga4_measurement_id || '';
+  if ((!ga4PropertyId || !ga4MeasurementId) && props.ga4Properties.length > 0) {
+    const matchedGa4 =
+      props.ga4Properties.find((p) => p.defaultUri && normalizeHost(p.defaultUri) === targetHost) ||
+      (props.ga4Properties.length === 1 ? props.ga4Properties[0] : null);
+    if (matchedGa4) {
+      if (!ga4PropertyId) ga4PropertyId = matchedGa4.propertyId;
+      if (!ga4MeasurementId && matchedGa4.measurementId) ga4MeasurementId = matchedGa4.measurementId;
+    }
+  }
+
+  let adsensePublisherId = existing?.adsense_publisher_id || '';
+  if (!adsensePublisherId && props.adsenseAccounts.length > 0) {
+    adsensePublisherId = normalizeAdSenseClientId(props.adsenseAccounts[0].publisherId);
+  }
+
+  let gscVerificationCode = existing?.gsc_verification_code || '';
+  if (!gscVerificationCode) {
+    try {
+      const siteId = siteOrigin.endsWith('/') ? siteOrigin : `${siteOrigin}/`;
+      const verRes = await fetch('https://www.googleapis.com/siteVerification/v1/token', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          verificationMethod: 'META',
+          site: { type: 'SITE', identifier: siteId },
+        }),
+      });
+      if (verRes.ok) {
+        const verJson = (await verRes.json()) as any;
+        if (verJson?.token) {
+          gscVerificationCode = normalizeVerificationCode(String(verJson.token));
+        }
+      }
+    } catch {
+      // Site Verification API optional
+    }
+  }
+
+  await saveGoogleKitSettings({
+    gsc_verification_code: gscVerificationCode,
+    gsc_site_url: gscSiteUrl,
+    ga4_measurement_id: ga4MeasurementId,
+    ga4_property_id: ga4PropertyId,
+    adsense_publisher_id: adsensePublisherId,
+    adsense_auto_ads: existing?.adsense_auto_ads ?? 0,
+    ads_txt_content: existing?.ads_txt_content || '',
+  });
 }
 
 function isoDateDaysAgo(daysAgo: number): string {
