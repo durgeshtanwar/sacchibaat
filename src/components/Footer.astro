@@ -1,5 +1,6 @@
 ---
 import SocialLinksWidget from './SocialLinksWidget.astro';
+import ReadershipFooterBadge from './ReadershipFooterBadge.astro';
 ---
 <footer class="site-footer">
   <div class="container footer-grid">
@@ -34,6 +35,7 @@ import SocialLinksWidget from './SocialLinksWidget.astro';
       <ul>
         <li><a href="/about">हमारे बारे में</a></li>
         <li><a href="/contact">संपर्क करें</a></li>
+        <li><a href="/advertise">विज्ञापन दें (Advertise)</a></li>
         <li><a href="https://www.youtube.com/@SacchiBaat24x7" target="_blank" rel="noopener noreferrer">YouTube @SacchiBaat24x7</a></li>
         <li><a href="/rss.xml">RSS फ़ीड</a></li>
       </ul>
@@ -43,6 +45,7 @@ import SocialLinksWidget from './SocialLinksWidget.astro';
   <div class="footer-bottom">
     <div class="container footer-bottom__inner">
       <span>© {new Date().getFullYear()} सच्ची बात (sacchibaat.in) • बीकानेर, राजस्थान</span>
+      <ReadershipFooterBadge />
       <span>सच्ची बात डिजिटल न्यूज़ नेटवर्क</span>
     </div>
   </div>

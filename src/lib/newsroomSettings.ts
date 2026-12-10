@@ -13,6 +13,11 @@ export interface NewsroomSettings {
   office_address: string;
   footer_about: string;
   copyright_text: string;
+  show_public_visitor_counter: number;
+  show_article_view_counts: number;
+  public_min_views_threshold: number;
+  historical_views_offset: number;
+  ad_booking_whatsapp: string;
 }
 
 export interface NewsroomPage {
@@ -34,17 +39,33 @@ const DEFAULT_SETTINGS: NewsroomSettings = {
   office_address: 'बीकानेर, राजस्थान',
   footer_about: 'बीकानेर और राजस्थान की निष्पक्ष, तेज़ और विश्वसनीय पत्रकारिता।',
   copyright_text: '© 2026 Nidar India (nidarindia.com)',
+  show_public_visitor_counter: 0,
+  show_article_view_counts: 0,
+  public_min_views_threshold: 10000,
+  historical_views_offset: 0,
+  ad_booking_whatsapp: '',
 };
 
 export async function getNewsroomSettings(): Promise<NewsroomSettings> {
   const e = env as any;
   if (!e?.DB) return DEFAULT_SETTINGS;
   try {
-    const row = await e.DB.prepare(
-      `SELECT site_name, tagline, edition_label, location_label, breaking_enabled, breaking_label,
-              contact_email, contact_phone, office_address, footer_about, copyright_text
-       FROM newsroom_settings WHERE id = 'default' LIMIT 1`
-    ).first();
+    let row: any = null;
+    try {
+      row = await e.DB.prepare(
+        `SELECT site_name, tagline, edition_label, location_label, breaking_enabled, breaking_label,
+                contact_email, contact_phone, office_address, footer_about, copyright_text,
+                show_public_visitor_counter, show_article_view_counts, public_min_views_threshold,
+                historical_views_offset, ad_booking_whatsapp
+         FROM newsroom_settings WHERE id = 'default' LIMIT 1`
+      ).first();
+    } catch {
+      row = await e.DB.prepare(
+        `SELECT site_name, tagline, edition_label, location_label, breaking_enabled, breaking_label,
+                contact_email, contact_phone, office_address, footer_about, copyright_text
+         FROM newsroom_settings WHERE id = 'default' LIMIT 1`
+      ).first();
+    }
     if (!row) return DEFAULT_SETTINGS;
     return {
       site_name: String(row.site_name || DEFAULT_SETTINGS.site_name),
@@ -58,6 +79,11 @@ export async function getNewsroomSettings(): Promise<NewsroomSettings> {
       office_address: String(row.office_address || ''),
       footer_about: String(row.footer_about || DEFAULT_SETTINGS.footer_about),
       copyright_text: String(row.copyright_text || DEFAULT_SETTINGS.copyright_text),
+      show_public_visitor_counter: Number(row.show_public_visitor_counter ?? 0),
+      show_article_view_counts: Number(row.show_article_view_counts ?? 0),
+      public_min_views_threshold: Number(row.public_min_views_threshold ?? 10000),
+      historical_views_offset: Number(row.historical_views_offset ?? 0),
+      ad_booking_whatsapp: String(row.ad_booking_whatsapp || ''),
     };
   } catch {
     return DEFAULT_SETTINGS;

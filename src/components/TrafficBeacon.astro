@@ -1,0 +1,30 @@
+<script is:inline>
+  (function () {
+    function sendTrack() {
+      try {
+        var el = document.querySelector('[data-track-post-id]');
+        var postId = el ? el.getAttribute('data-track-post-id') || undefined : undefined;
+        var payload = JSON.stringify({
+          path: window.location.pathname || '/',
+          postId: postId,
+        });
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon('/api/track', new Blob([payload], { type: 'application/json' }));
+        } else {
+          fetch('/api/track', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payload,
+            keepalive: true,
+          }).catch(function () {});
+        }
+      } catch {}
+    }
+
+    if ('requestIdleCallback' in window) {
+      window.requestIdleCallback(sendTrack, { timeout: 2500 });
+    } else {
+      window.setTimeout(sendTrack, 1200);
+    }
+  })();
+</script>

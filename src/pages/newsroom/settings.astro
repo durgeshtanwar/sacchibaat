@@ -64,6 +64,38 @@ const [settings, aboutPage, contactPage, privacyPage] = await Promise.all([
       <input id="copyright_text" class="cms-input" value={settings.copyright_text} />
     </div>
 
+    <div style="border-top:1px solid var(--border-hairline); padding-top:14px; display:grid; gap:12px;">
+      <h3 style="margin:0; font-size:15px;">पाठक संख्या एवं विज्ञापन मीडिया किट (/advertise)</h3>
+      <div class="grid-2">
+        <div>
+          <label class="cms-label" for="show_public_visitor_counter">फ़ुटर पाठक बैज (Public Visitor Counter)</label>
+          <select id="show_public_visitor_counter" class="cms-select">
+            <option value="0" selected={settings.show_public_visitor_counter === 0}>बंद (Hidden)</option>
+            <option value="1" selected={settings.show_public_visitor_counter === 1}>चालू (Visible when threshold met)</option>
+          </select>
+        </div>
+        <div>
+          <label class="cms-label" for="show_article_view_counts">खबर पृष्ठ पर व्यूज़ दिखाएं (Article Views)</label>
+          <select id="show_article_view_counts" class="cms-select">
+            <option value="0" selected={settings.show_article_view_counts === 0}>बंद (Hidden)</option>
+            <option value="1" selected={settings.show_article_view_counts === 1}>चालू (Visible)</option>
+          </select>
+        </div>
+        <div>
+          <label class="cms-label" for="public_min_views_threshold">न्यूनतम पब्लिक व्यूज़ सीमा (Threshold)</label>
+          <input id="public_min_views_threshold" class="cms-input" type="number" min="0" value={settings.public_min_views_threshold} />
+        </div>
+        <div>
+          <label class="cms-label" for="historical_views_offset">ऐतिहासिक व्यूज़ ऑफ़सेट (Historical Offset)</label>
+          <input id="historical_views_offset" class="cms-input" type="number" min="0" value={settings.historical_views_offset} />
+        </div>
+        <div>
+          <label class="cms-label" for="ad_booking_whatsapp">विज्ञापन बुकिंग WhatsApp नंबर (e.g. 9198XXXXXXXX)</label>
+          <input id="ad_booking_whatsapp" class="cms-input" value={settings.ad_booking_whatsapp} placeholder="919829000000" />
+        </div>
+      </div>
+    </div>
+
     <div style="display:flex; align-items:center; gap:12px;">
       <button type="submit" class="cms-btn cms-btn-primary">सेटिंग्स सहेजें</button>
       <span id="settings-msg" style="font-weight:700; color:var(--brand-emerald, var(--accent-crimson, #14532d));"></span>
@@ -110,6 +142,11 @@ const [settings, aboutPage, contactPage, privacyPage] = await Promise.all([
         office_address: document.getElementById('office_address').value,
         footer_about: document.getElementById('footer_about').value,
         copyright_text: document.getElementById('copyright_text').value,
+        show_public_visitor_counter: document.getElementById('show_public_visitor_counter').value === '1',
+        show_article_view_counts: document.getElementById('show_article_view_counts').value === '1',
+        public_min_views_threshold: Number(document.getElementById('public_min_views_threshold').value || 10000),
+        historical_views_offset: Number(document.getElementById('historical_views_offset').value || 0),
+        ad_booking_whatsapp: document.getElementById('ad_booking_whatsapp').value,
       }),
     });
     msg.textContent = (await res.json()).ok ? 'सेटिंग्स सहेजी गईं!' : 'त्रुटि हुई।';

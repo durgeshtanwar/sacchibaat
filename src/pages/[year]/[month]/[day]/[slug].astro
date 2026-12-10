@@ -3,6 +3,7 @@ import BaseLayout from '../../../../layouts/BaseLayout.astro';
 import AdSlot from '../../../../components/AdSlot.astro';
 import SocialShareBar from '../../../../components/SocialShareBar.astro';
 import WhatsAppStoryCard from '../../../../components/WhatsAppStoryCard.astro';
+import ArticleViewCount from '../../../../components/ArticleViewCount.astro';
 import { getAdsByPlacement, injectMidArticleAds } from '../../../../lib/adManager';
 import {
   getAllArticles,
@@ -45,7 +46,7 @@ const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(ar
 >
   <div class="container article-layout">
     <!-- Main Reading Column (8 cols, max 720px prose) -->
-    <article class="article-main">
+    <article class="article-main" data-track-post-id={article.id}>
       <nav class="breadcrumb" aria-label="Breadcrumb">
         <a href="/">होम</a>
         <span>›</span>
@@ -65,6 +66,7 @@ const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(ar
           <time datetime={article.published_at}>{formatHindiDate(article.published_at)}</time>
           <span>•</span>
           <span>बीकानेर</span>
+          <ArticleViewCount postId={article.id} />
         </div>
         <SocialShareBar title={article.title} url={canonicalUrl} compact />
       </div>

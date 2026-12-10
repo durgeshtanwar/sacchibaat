@@ -2,6 +2,7 @@
 import NewsroomLayout from '../../layouts/NewsroomLayout.astro';
 import { env } from 'cloudflare:workers';
 import { NEWSROOM_CONFIG } from '../../../newsroom.config';
+import { getTrafficSummary } from '../../lib/trafficAnalytics';
 
 const e = env as any;
 const PAGE_SIZE = 30;
@@ -49,6 +50,7 @@ try {
   // empty DB before init
 }
 const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+const traffic = await getTrafficSummary();
 ---
 
 <NewsroomLayout title="खबरें प्रबंधन (Articles)" activeNav="articles">
@@ -70,6 +72,21 @@ const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
       <strong>{stats.ads}</strong>
     </div>
   </div>
+
+  <section class="cms-panel" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px;">
+    <div>
+      <strong style="font-size:15px;">Readership &amp; Ad Pitch (पाठक आँकड़े)</strong>
+      <div style="display:flex; flex-wrap:wrap; gap:18px; margin-top:6px; font-size:13px; color:var(--ink-muted, #4b5563);">
+        <span>आज (Today): <strong>{traffic.todayViews.toLocaleString('en-IN')}</strong> views</span>
+        <span>7 दिन (7d): <strong>{traffic.views7d.toLocaleString('en-IN')}</strong> views</span>
+        <span>30 दिन (30d): <strong>{traffic.views30d.toLocaleString('en-IN')}</strong> views • <strong>{traffic.uniques30d.toLocaleString('en-IN')}</strong> unique readers</span>
+      </div>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <a href="/advertise" target="_blank" rel="noopener noreferrer" class="cms-btn cms-btn-primary">Media Kit (/advertise) देखें →</a>
+      <a href="/newsroom/settings" class="cms-btn">Counter सेटिंग्स</a>
+    </div>
+  </section>
 
   <section class="cms-panel" style="padding: 0;">
     <div class="filter-bar">

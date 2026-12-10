@@ -1,0 +1,21 @@
+---
+import { getNewsroomSettings } from '../lib/newsroomSettings';
+import { getTrafficSummary } from '../lib/trafficAnalytics';
+
+const [settings, traffic] = await Promise.all([getNewsroomSettings(), getTrafficSummary()]);
+const totalMonthlyViews = traffic.views30d + settings.historical_views_offset;
+const showBadge =
+  settings.show_public_visitor_counter === 1 &&
+  totalMonthlyViews >= settings.public_min_views_threshold;
+---
+
+{showBadge && (
+  <a
+    href="/advertise"
+    style="display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; background:rgba(255,255,255,0.1); color:#f3f4f6; font-size:12px; font-weight:700; text-decoration:none; border:1px solid rgba(255,255,255,0.18);"
+  >
+    <span>{totalMonthlyViews.toLocaleString('en-IN')}+ Monthly Views</span>
+    <span style="opacity:0.7;">•</span>
+    <span>Advertise</span>
+  </a>
+)}

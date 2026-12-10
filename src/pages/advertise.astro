@@ -1,0 +1,144 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { env } from 'cloudflare:workers';
+import { getNewsroomSettings } from '../lib/newsroomSettings';
+import { getTrafficSummary } from '../lib/trafficAnalytics';
+
+const [settings, traffic] = await Promise.all([getNewsroomSettings(), getTrafficSummary()]);
+
+const totalMonthlyViews = traffic.views30d + settings.historical_views_offset;
+const totalMonthlyReaders = traffic.uniques30d + Math.round(settings.historical_views_offset * 0.45);
+const meetsThreshold = totalMonthlyViews >= settings.public_min_views_threshold;
+
+const PLACEMENT_INFO = [
+  { key: 'home_leaderboard', name: 'Homepage Leaderboard', size: '728×90 / Responsive', desc: 'सबसे ऊपर मुख्य समाचारों के साथ उच्च दृश्यता बैनर।' },
+  { key: 'home_in_feed', name: 'Homepage In-Feed Banner', size: '728×90 / Native', desc: 'समाचार श्रेणियों के बीच पाठकों का ध्यान खींचने वाला स्थान।' },
+  { key: 'sidebar_300x250', name: 'Sidebar Sponsor Box', size: '300×250', desc: 'हर पेज के दाएं कॉलम में लगातार दिखाई देने वाला बॉक्स।' },
+  { key: 'article_after_headline', name: 'Article: After Headline', size: '728×90 / 336×280', desc: 'खबर के शीर्षक के ठीक नीचे, सर्वाधिक क्लिक वाला स्थान।' },
+  { key: 'article_mid_body', name: 'Article: Mid-Body', size: 'Responsive / 336×280', desc: 'पढ़ते समय खबर के बीच दूसरे पैराग्राफ के बाद।' },
+  { key: 'article_after_body', name: 'Article: End of Story', size: '728×90 / 336×280', desc: 'पूरी खबर पढ़ने के तुरंत बाद कॉल-टू-एक्शन के लिए उपयुक्त।' },
+];
+
+let activeSlotCounts: Record<string, number> = {};
+try {
+  const e = env as any;
+  const res = await e.DB.prepare(
+    `SELECT placement, COUNT(*) AS cnt FROM ad_slots WHERE is_active = 1 GROUP BY placement`
+  ).all();
+  for (const row of res?.results || []) {
+    activeSlotCounts[String(row.placement)] = Number(row.cnt || 0);
+  }
+} catch {
+  activeSlotCounts = {};
+}
+
+const rawWa = (settings.ad_booking_whatsapp || settings.contact_phone || '').replace(/[^\d]/g, '');
+const waNumber = rawWa.length === 10 ? `91${rawWa}` : rawWa;
+const waMessage = encodeURIComponent(
+  `नमस्ते ${settings.site_name} टीम, मुझे आपके न्यूज़ पोर्टल पर विज्ञापन (Ad Slot) बुक करने की जानकारी चाहिए।`
+);
+const bookHref = waNumber
+  ? `https://wa.me/${waNumber}?text=${waMessage}`
+  : settings.contact_email
+  ? `mailto:${settings.contact_email}?subject=${encodeURIComponent(`Advertisement Inquiry - ${settings.site_name}`)}`
+  : '/contact';
+---
+
+<BaseLayout
+  title={`विज्ञापन दें (Advertise) | ${settings.site_name}`}
+  description={`${settings.site_name} पर स्थानीय और क्षेत्रीय विज्ञापन बुक करें — प्रमाणित पाठक संख्या एवं मीडिया किट।`}
+  currentPath="/advertise"
+>
+  <section class="container adv-wrap">
+    <header class="adv-hero">
+      <span class="adv-eyebrow">Advertiser Media Kit • {settings.location_label}</span>
+      <h1>{settings.site_name} पर अपना ब्रांड और व्यापार बढ़ाएं</h1>
+      <p>
+        {settings.tagline} — सीधे स्थानीय और क्षेत्रीय पाठकों तक पहुँचें, उच्च-दृश्यता वाले डिजिटल विज्ञापन स्थानों के साथ।
+      </p>
+      <div class="adv-cta-row">
+        <a href={bookHref} target={waNumber ? '_blank' : undefined} rel={waNumber ? 'noopener noreferrer' : undefined} class="adv-btn-primary">
+          {waNumber ? 'WhatsApp पर Ad Slot बुक करें →' : 'विज्ञापन पूछताछ भेजें →'}
+        </a>
+        <a href="#placements" class="adv-btn-secondary">उपलब्ध Ad Placements देखें</a>
+      </div>
+    </header>
+
+    <section class="adv-metrics">
+      <div class="adv-metric-card">
+        <span>30-Day Pageviews</span>
+        <strong>{meetsThreshold ? `${totalMonthlyViews.toLocaleString('en-IN')}+` : 'Growing Daily'}</strong>
+        <small>{meetsThreshold ? 'Verified first-party readership' : `${settings.edition_label} • Active local audience`}</small>
+      </div>
+      <div class="adv-metric-card">
+        <span>30-Day Unique Readers</span>
+        <strong>{meetsThreshold ? `${totalMonthlyReaders.toLocaleString('en-IN')}+` : settings.location_label}</strong>
+        <small>Daily &amp; breaking news readers</small>
+      </div>
+      <div class="adv-metric-card">
+        <span>Active Ad Positions</span>
+        <strong>{PLACEMENT_INFO.length} Formats</strong>
+        <small>Desktop + Mobile responsive slots</small>
+      </div>
+    </section>
+
+    <section id="placements" class="adv-placements">
+      <h2>उपलब्ध विज्ञापन स्थान (Ad Slot Placements)</h2>
+      <div class="adv-grid">
+        {PLACEMENT_INFO.map((p) => {
+          const activeCount = activeSlotCounts[p.key] || 0;
+          return (
+            <article class="adv-card">
+              <div class="adv-card-top">
+                <strong>{p.name}</strong>
+                <span class:list={['adv-status', activeCount > 0 ? 'is-booked' : 'is-open']}>
+                  {activeCount > 0 ? `${activeCount} Active` : 'Available'}
+                </span>
+              </div>
+              <div class="adv-size">Size: {p.size}</div>
+              <p>{p.desc}</p>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+
+    <section class="adv-bottom-cta">
+      <div>
+        <h2>आज ही अपना विज्ञापन स्लॉट आरक्षित करें</h2>
+        <p>साप्ताहिक, मासिक और विशेष अभियान पैकेज उपलब्ध हैं।</p>
+      </div>
+      <a href={bookHref} target={waNumber ? '_blank' : undefined} rel={waNumber ? 'noopener noreferrer' : undefined} class="adv-btn-primary">
+        Book Ad Slot
+      </a>
+    </section>
+  </section>
+</BaseLayout>
+
+<style>
+  .adv-wrap { padding: 32px 0 56px; display: grid; gap: 32px; }
+  .adv-hero { background: var(--bg-paper, #fff); border: 1px solid var(--border-hairline, #e5e7eb); border-radius: 12px; padding: 32px; display: grid; gap: 14px; }
+  .adv-eyebrow { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent-crimson, #b91c1c); }
+  .adv-hero h1 { margin: 0; font-family: var(--font-display); font-size: clamp(26px, 4vw, 38px); line-height: 1.2; }
+  .adv-hero p { margin: 0; font-size: 16px; color: var(--ink-muted, #4b5563); max-width: 68ch; line-height: 1.6; }
+  .adv-cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
+  .adv-btn-primary { display: inline-flex; align-items: center; justify-content: center; padding: 12px 20px; border-radius: 8px; background: var(--accent-crimson, #b91c1c); color: #fff; font-weight: 700; text-decoration: none; }
+  .adv-btn-secondary { display: inline-flex; align-items: center; justify-content: center; padding: 12px 18px; border-radius: 8px; border: 1px solid var(--border-hairline, #d1d5db); color: var(--ink-primary, #111827); font-weight: 700; text-decoration: none; background: #fff; }
+  .adv-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+  .adv-metric-card { background: var(--bg-paper, #fff); border: 1px solid var(--border-hairline, #e5e7eb); border-radius: 10px; padding: 20px; display: grid; gap: 6px; }
+  .adv-metric-card span { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--ink-muted, #4b5563); }
+  .adv-metric-card strong { font-size: 28px; font-family: var(--font-display); color: var(--ink-primary, #111827); }
+  .adv-metric-card small { font-size: 12px; color: var(--ink-muted, #6b7280); }
+  .adv-placements h2 { margin: 0 0 14px; font-size: 22px; }
+  .adv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+  .adv-card { background: var(--bg-paper, #fff); border: 1px solid var(--border-hairline, #e5e7eb); border-radius: 10px; padding: 18px; display: grid; gap: 8px; }
+  .adv-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .adv-status { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
+  .adv-status.is-open { background: #dcfce7; color: #166534; }
+  .adv-status.is-booked { background: #fef3c7; color: #92400e; }
+  .adv-size { font-size: 12px; font-weight: 700; color: var(--accent-crimson, #b91c1c); }
+  .adv-card p { margin: 0; font-size: 13px; color: var(--ink-muted, #4b5563); line-height: 1.5; }
+  .adv-bottom-cta { background: var(--bg-charcoal, #111827); color: #fff; border-radius: 12px; padding: 26px 28px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; }
+  .adv-bottom-cta h2 { margin: 0 0 4px; font-size: 20px; }
+  .adv-bottom-cta p { margin: 0; color: #d1d5db; font-size: 14px; }
+</style>

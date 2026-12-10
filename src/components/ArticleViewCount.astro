@@ -1,0 +1,19 @@
+---
+import { getNewsroomSettings } from '../lib/newsroomSettings';
+import { getArticleViewCount } from '../lib/trafficAnalytics';
+
+interface Props {
+  postId: string;
+}
+
+const { postId } = Astro.props;
+const settings = await getNewsroomSettings();
+const views = settings.show_article_view_counts === 1 ? await getArticleViewCount(postId) : 0;
+---
+
+{settings.show_article_view_counts === 1 && views > 0 && (
+  <>
+    <span>•</span>
+    <span>{views.toLocaleString('en-IN')} views</span>
+  </>
+)}
