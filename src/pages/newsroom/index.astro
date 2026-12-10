@@ -3,6 +3,7 @@ import NewsroomLayout from '../../layouts/NewsroomLayout.astro';
 import { env } from 'cloudflare:workers';
 import { NEWSROOM_CONFIG } from '../../../newsroom.config';
 import { getTrafficSummary } from '../../lib/trafficAnalytics';
+import { ensureLiveBlogSchema } from '../../lib/liveUpdates';
 
 const e = env as any;
 const PAGE_SIZE = 30;
@@ -12,6 +13,7 @@ let desks: any[] = [];
 let totalCount = 0;
 
 try {
+  await ensureLiveBlogSchema(e.DB);
   const row = await e.DB.prepare(
     `SELECT
        (SELECT COUNT(*) FROM ec_posts WHERE status='published' AND deleted_at IS NULL) AS published,
@@ -30,11 +32,13 @@ try {
   totalCount = stats.published + stats.drafts;
 
   const listRes = await e.DB.prepare(
-    `SELECT p.id, p.title, p.slug, p.status, p.published_at, p.created_at,
+    `SELECT p.id, p.title, p.slug, p.status, COALESCE(p.is_live, 0) AS is_live, p.published_at, p.created_at,
             (SELECT t.slug FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
              WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category' LIMIT 1) AS desk_slug,
             (SELECT GROUP_CONCAT(t.label, ', ') FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
-             WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category') AS desk_name
+             WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category') AS desk_name,
+            (SELECT GROUP_CONCAT(t.id, ',') FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
+             WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category') AS desk_ids
      FROM ec_posts p
      WHERE p.deleted_at IS NULL
      ORDER BY COALESCE(p.published_at, p.created_at) DESC
@@ -51,6 +55,7 @@ try {
 }
 const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 const traffic = await getTrafficSummary();
+const availableDesks = desks.length > 0 ? desks : NEWSROOM_CONFIG.desks.map((d: any) => ({ id: d.slug, name: d.name, slug: d.slug }));
 ---
 
 <NewsroomLayout title="खबरें प्रबंधन (Articles)" activeNav="articles">
@@ -89,11 +94,25 @@ const traffic = await getTrafficSummary();
   </section>
 
   <section class="cms-panel" style="padding: 0;">
+    <div class="wp-subsubsub" role="navigation" aria-label="Post status filter">
+      <button type="button" class="wp-status-tab is-active" data-status-tab="all">
+        सभी (All) <span class="tabular">({totalCount})</span>
+      </button>
+      <span class="wp-sep">|</span>
+      <button type="button" class="wp-status-tab" data-status-tab="published">
+        प्रकाशित (Published) <span class="tabular">({stats.published})</span>
+      </button>
+      <span class="wp-sep">|</span>
+      <button type="button" class="wp-status-tab" data-status-tab="draft">
+        ड्राफ्ट (Drafts) <span class="tabular">({stats.drafts})</span>
+      </button>
+    </div>
+
     <div class="filter-bar">
       <input id="q-input" class="cms-input" type="search" placeholder="शीर्षक या स्लग से खोजें..." style="max-width: 320px;" />
       <select id="desk-filter" class="cms-select" style="max-width: 200px;">
         <option value="all">सभी श्रेणियां</option>
-        {(desks.length > 0 ? desks : NEWSROOM_CONFIG.desks).map((d: any) => (
+        {availableDesks.map((d: any) => (
           <option value={d.slug}>{d.name}</option>
         ))}
       </select>
@@ -106,50 +125,79 @@ const traffic = await getTrafficSummary();
     </div>
 
     <div style="overflow-x: auto;">
-      <table class="cms-table">
+      <table class="cms-table wp-posts-table">
         <thead>
           <tr>
-            <th>शीर्षक</th>
+            <th style="min-width: 320px;">शीर्षक (Title)</th>
             <th>श्रेणी (Category)</th>
             <th>स्थिति</th>
             <th>दिनांक</th>
-            <th>कार्रवाई</th>
           </tr>
         </thead>
         <tbody id="articles-tbody">
           {articles.length === 0 ? (
             <tr>
-              <td colspan="5" style="text-align:center; padding: 28px; color: var(--ink-muted);">
+              <td colspan="4" style="text-align:center; padding: 28px; color: var(--ink-muted);">
                 कोई खबर नहीं मिली। <a href="/newsroom/articles/new" style="color:var(--accent-ochre, var(--accent-crimson, #b45309));font-weight:700;">पहली खबर लिखें →</a>
               </td>
             </tr>
           ) : (
-            articles.map((a) => (
-              <tr data-id={a.id}>
-                <td><strong>{a.title}</strong></td>
-                <td>{a.desk_name || '—'}</td>
-                <td>
-                  <span class:list={['status-badge', a.status === 'published' ? 'is-pub' : 'is-draft']}>
-                    {a.status === 'published' ? 'Published' : 'Draft'}
-                  </span>
-                </td>
-                <td class="tabular">{String(a.published_at || a.created_at || '').slice(0, 16).replace('T', ' ')}</td>
-                <td>
-                  <div class="row-actions">
-                    <a href={`/newsroom/articles/${a.id}`} class="cms-btn">Edit</a>
-                    <button
-                      type="button"
-                      class="cms-btn toggle-status-btn"
-                      data-id={a.id}
-                      data-next={a.status === 'published' ? 'draft' : 'published'}
-                    >
-                      {a.status === 'published' ? 'Unpublish' : 'Publish'}
-                    </button>
-                    <button type="button" class="cms-btn cms-btn-danger delete-btn" data-id={a.id}>Delete</button>
-                  </div>
-                </td>
-              </tr>
-            ))
+            articles.map((a) => {
+              const dateValue = String(a.published_at || a.created_at || '');
+              const deskIds = String(a.desk_ids || '');
+              return (
+                <tr
+                  class="wp-article-row"
+                  data-id={a.id}
+                  data-title={a.title}
+                  data-slug={a.slug}
+                  data-status={a.status}
+                  data-is-live={a.is_live ? '1' : '0'}
+                  data-published-at={dateValue}
+                  data-desk-ids={deskIds}
+                >
+                  <td>
+                    <div class="wp-title-wrap">
+                      <a href={`/newsroom/articles/${a.id}`} class="wp-title-link">{a.title}</a>
+                      {a.status === 'draft' && <span class="wp-draft-state"> — Draft</span>}
+                      {Number(a.is_live) === 1 && <span class="wp-live-pill">LIVE</span>}
+                    </div>
+                    <div class="wp-row-actions">
+                      <a href={`/newsroom/articles/${a.id}`} class="wp-action-link">Edit</a>
+                      <span class="wp-sep">|</span>
+                      <button type="button" class="wp-action-btn quick-edit-btn" data-id={a.id}>Quick Edit</button>
+                      <span class="wp-sep">|</span>
+                      <button
+                        type="button"
+                        class="wp-action-btn toggle-status-btn"
+                        data-id={a.id}
+                        data-next={a.status === 'published' ? 'draft' : 'published'}
+                      >
+                        {a.status === 'published' ? 'Unpublish' : 'Publish'}
+                      </button>
+                      <span class="wp-sep">|</span>
+                      <a
+                        href={`/posts/${a.slug}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="wp-action-link"
+                      >
+                        View
+                      </a>
+                      <span class="wp-sep">|</span>
+                      <button type="button" class="wp-action-btn is-danger delete-btn" data-id={a.id}>Trash</button>
+                    </div>
+                  </td>
+                  <td class="wp-col-cat">{a.desk_name || '—'}</td>
+                  <td class="wp-col-status">
+                    <span class:list={['status-badge', a.status === 'published' ? 'is-pub' : 'is-draft']}>
+                      {a.status === 'published' ? 'Published' : 'Draft'}
+                    </span>
+                  </td>
+                  <td class="tabular wp-col-date">{dateValue.slice(0, 16).replace('T', ' ')}</td>
+                </tr>
+              );
+            })
           )}
         </tbody>
       </table>
@@ -163,7 +211,7 @@ const traffic = await getTrafficSummary();
   </section>
 </NewsroomLayout>
 
-<script is:inline define:vars={{ initialTotalPages: totalPages, pageSize: PAGE_SIZE }}>
+<script is:inline define:vars={{ initialTotalPages: totalPages, pageSize: PAGE_SIZE, availableDesks }}>
   const tbody = document.getElementById('articles-tbody');
   const qInput = document.getElementById('q-input');
   const deskFilter = document.getElementById('desk-filter');
@@ -172,6 +220,7 @@ const traffic = await getTrafficSummary();
   const prevBtn = document.getElementById('prev-page-btn');
   const nextBtn = document.getElementById('next-page-btn');
   const pageInfo = document.getElementById('page-info');
+  const statusTabs = document.querySelectorAll('.wp-status-tab');
   let currentPage = 1;
   let maxPages = initialTotalPages;
 
@@ -183,8 +232,166 @@ const traffic = await getTrafficSummary();
       .replace(/"/g, '&quot;');
   }
 
+  function toDatetimeLocal(isoStr) {
+    if (!isoStr) return '';
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return String(isoStr).slice(0, 16);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function syncStatusTabs(statusVal) {
+    statusTabs.forEach((tab) => {
+      tab.classList.toggle('is-active', tab.getAttribute('data-status-tab') === statusVal);
+    });
+  }
+
+  function closeQuickEdit() {
+    const existing = tbody?.querySelector('tr.wp-quick-edit-row');
+    if (existing) existing.remove();
+    tbody?.querySelectorAll('tr.wp-article-row.is-hidden-for-qe').forEach((tr) => {
+      tr.classList.remove('is-hidden-for-qe');
+    });
+  }
+
+  function renderArticleRow(a) {
+    const dateValue = String(a.published_at || a.created_at || '');
+    const deskIds = String(a.desk_ids || '');
+    const isDraft = a.status === 'draft';
+    const isLive = Number(a.is_live) === 1;
+    return `
+      <tr
+        class="wp-article-row"
+        data-id="${escapeHtml(a.id)}"
+        data-title="${escapeHtml(a.title)}"
+        data-slug="${escapeHtml(a.slug)}"
+        data-status="${escapeHtml(a.status)}"
+        data-is-live="${isLive ? '1' : '0'}"
+        data-published-at="${escapeHtml(dateValue)}"
+        data-desk-ids="${escapeHtml(deskIds)}"
+      >
+        <td>
+          <div class="wp-title-wrap">
+            <a href="/newsroom/articles/${escapeHtml(a.id)}" class="wp-title-link">${escapeHtml(a.title)}</a>
+            ${isDraft ? '<span class="wp-draft-state"> — Draft</span>' : ''}
+            ${isLive ? '<span class="wp-live-pill">LIVE</span>' : ''}
+          </div>
+          <div class="wp-row-actions">
+            <a href="/newsroom/articles/${escapeHtml(a.id)}" class="wp-action-link">Edit</a>
+            <span class="wp-sep">|</span>
+            <button type="button" class="wp-action-btn quick-edit-btn" data-id="${escapeHtml(a.id)}">Quick Edit</button>
+            <span class="wp-sep">|</span>
+            <button
+              type="button"
+              class="wp-action-btn toggle-status-btn"
+              data-id="${escapeHtml(a.id)}"
+              data-next="${isDraft ? 'published' : 'draft'}"
+            >${isDraft ? 'Publish' : 'Unpublish'}</button>
+            <span class="wp-sep">|</span>
+            <a href="/posts/${escapeHtml(a.slug)}" target="_blank" rel="noopener noreferrer" class="wp-action-link">View</a>
+            <span class="wp-sep">|</span>
+            <button type="button" class="wp-action-btn is-danger delete-btn" data-id="${escapeHtml(a.id)}">Trash</button>
+          </div>
+        </td>
+        <td class="wp-col-cat">${escapeHtml(a.desk_name || '—')}</td>
+        <td class="wp-col-status">
+          <span class="status-badge ${isDraft ? 'is-draft' : 'is-pub'}">${isDraft ? 'Draft' : 'Published'}</span>
+        </td>
+        <td class="tabular wp-col-date">${escapeHtml(dateValue.slice(0, 16).replace('T', ' '))}</td>
+      </tr>
+    `;
+  }
+
+  function openQuickEdit(rowEl) {
+    closeQuickEdit();
+    const id = rowEl.dataset.id || '';
+    const title = rowEl.dataset.title || '';
+    const slug = rowEl.dataset.slug || '';
+    const status = rowEl.dataset.status === 'draft' ? 'draft' : 'published';
+    const isLive = rowEl.dataset.isLive === '1';
+    const publishedAt = toDatetimeLocal(rowEl.dataset.publishedAt || '');
+    const selectedDesks = new Set(
+      (rowEl.dataset.deskIds || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    );
+
+    const qeTr = document.createElement('tr');
+    qeTr.className = 'wp-quick-edit-row';
+    qeTr.dataset.id = id;
+
+    const deskChecks = (availableDesks || []).map((d) => {
+      const checked = selectedDesks.has(String(d.id)) ? 'checked' : '';
+      return `
+        <label class="wp-qe-check">
+          <input type="checkbox" name="qe-desk" value="${escapeHtml(d.id)}" ${checked} />
+          <span>${escapeHtml(d.name)}</span>
+        </label>
+      `;
+    }).join('');
+
+    qeTr.innerHTML = `
+      <td colspan="4">
+        <div class="wp-qe-box">
+          <div class="wp-qe-header">
+            <strong>QUICK EDIT (त्वरित संपादन)</strong>
+          </div>
+          <div class="wp-qe-grid">
+            <div class="wp-qe-col">
+              <label class="wp-qe-field">
+                <span>शीर्षक (Title)</span>
+                <input type="text" class="cms-input qe-title" value="${escapeHtml(title)}" />
+              </label>
+              <label class="wp-qe-field">
+                <span>स्लग (Slug)</span>
+                <input type="text" class="cms-input qe-slug" value="${escapeHtml(slug)}" />
+              </label>
+              <label class="wp-qe-field">
+                <span>दिनांक (Date)</span>
+                <input type="datetime-local" class="cms-input qe-date" value="${escapeHtml(publishedAt)}" />
+              </label>
+            </div>
+            <div class="wp-qe-col">
+              <span class="wp-qe-label">श्रेणियां (Categories)</span>
+              <div class="wp-qe-checklist">
+                ${deskChecks || '<span style="color:var(--ink-muted);font-size:12px;">कोई श्रेणी नहीं</span>'}
+              </div>
+            </div>
+            <div class="wp-qe-col">
+              <label class="wp-qe-field">
+                <span>स्थिति (Status)</span>
+                <select class="cms-select qe-status">
+                  <option value="published" ${status === 'published' ? 'selected' : ''}>Published</option>
+                  <option value="draft" ${status === 'draft' ? 'selected' : ''}>Draft</option>
+                </select>
+              </label>
+              <label class="wp-qe-check" style="margin-top: 12px;">
+                <input type="checkbox" class="qe-live" ${isLive ? 'checked' : ''} />
+                <span>Live Updates (लाइव ब्लॉग)</span>
+              </label>
+            </div>
+          </div>
+          <div class="wp-qe-actions">
+            <div style="display:flex; gap:8px; align-items:center;">
+              <button type="button" class="cms-btn cms-btn-primary qe-save-btn">Update</button>
+              <button type="button" class="cms-btn qe-cancel-btn">Cancel</button>
+            </div>
+            <span class="wp-qe-msg" aria-live="polite"></span>
+          </div>
+        </div>
+      </td>
+    `;
+
+    rowEl.classList.add('is-hidden-for-qe');
+    rowEl.insertAdjacentElement('afterend', qeTr);
+    qeTr.querySelector('.qe-title')?.focus();
+  }
+
   async function reloadList(targetPage = 1) {
+    closeQuickEdit();
     currentPage = Math.max(1, targetPage);
+    syncStatusTabs(statusFilter.value || 'all');
     const params = new URLSearchParams({
       q: qInput.value.trim(),
       desk: deskFilter.value,
@@ -202,25 +409,19 @@ const traffic = await getTrafficSummary();
     pageInfo.textContent = `पृष्ठ ${currentPage} / ${maxPages} (कुल ${data.total ?? 0} खबरें)`;
 
     if (data.articles.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:28px;">कोई खबर नहीं मिली।</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:28px;">कोई खबर नहीं मिली।</td></tr>';
       return;
     }
-    tbody.innerHTML = data.articles.map((a) => `
-      <tr data-id="${escapeHtml(a.id)}">
-        <td><strong>${escapeHtml(a.title)}</strong></td>
-        <td>${escapeHtml(a.desk_name || '—')}</td>
-        <td><span class="status-badge ${a.status === 'published' ? 'is-pub' : 'is-draft'}">${a.status === 'published' ? 'Published' : 'Draft'}</span></td>
-        <td class="tabular">${escapeHtml(String(a.published_at || a.created_at || '').slice(0, 16).replace('T', ' '))}</td>
-        <td>
-          <div class="row-actions">
-            <a href="/newsroom/articles/${escapeHtml(a.id)}" class="cms-btn">Edit</a>
-            <button type="button" class="cms-btn toggle-status-btn" data-id="${escapeHtml(a.id)}" data-next="${a.status === 'published' ? 'draft' : 'published'}">${a.status === 'published' ? 'Unpublish' : 'Publish'}</button>
-            <button type="button" class="cms-btn cms-btn-danger delete-btn" data-id="${escapeHtml(a.id)}">Delete</button>
-          </div>
-        </td>
-      </tr>
-    `).join('');
+    tbody.innerHTML = data.articles.map(renderArticleRow).join('');
   }
+
+  statusTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const nextStatus = tab.getAttribute('data-status-tab') || 'all';
+      statusFilter.value = nextStatus;
+      reloadList(1);
+    });
+  });
 
   filterBtn?.addEventListener('click', () => reloadList(1));
   qInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); reloadList(1); } });
@@ -229,9 +430,79 @@ const traffic = await getTrafficSummary();
   prevBtn?.addEventListener('click', () => reloadList(currentPage - 1));
   nextBtn?.addEventListener('click', () => reloadList(currentPage + 1));
 
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeQuickEdit();
+  });
+
   tbody?.addEventListener('click', async (ev) => {
     const target = ev.target;
     if (!(target instanceof HTMLElement)) return;
+
+    if (target.classList.contains('quick-edit-btn')) {
+      const row = target.closest('tr.wp-article-row');
+      if (row) openQuickEdit(row);
+      return;
+    }
+
+    if (target.classList.contains('qe-cancel-btn')) {
+      closeQuickEdit();
+      return;
+    }
+
+    if (target.classList.contains('qe-save-btn')) {
+      const qeRow = target.closest('tr.wp-quick-edit-row');
+      if (!qeRow) return;
+      const id = qeRow.dataset.id;
+      const titleInput = qeRow.querySelector('.qe-title');
+      const slugInput = qeRow.querySelector('.qe-slug');
+      const dateInput = qeRow.querySelector('.qe-date');
+      const statusInput = qeRow.querySelector('.qe-status');
+      const liveInput = qeRow.querySelector('.qe-live');
+      const msgEl = qeRow.querySelector('.wp-qe-msg');
+
+      const title = titleInput?.value?.trim() || '';
+      if (!title) {
+        if (msgEl) msgEl.textContent = 'शीर्षक आवश्यक है।';
+        titleInput?.focus();
+        return;
+      }
+
+      const deskIds = Array.from(qeRow.querySelectorAll('input[name="qe-desk"]:checked')).map((el) => el.value);
+      target.setAttribute('disabled', 'true');
+      target.textContent = 'Updating...';
+      if (msgEl) msgEl.textContent = '';
+
+      try {
+        const res = await fetch('/api/newsroom/articles', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id,
+            action: 'quick_edit',
+            title,
+            slug: slugInput?.value?.trim() || '',
+            published_at: dateInput?.value || '',
+            status: statusInput?.value || 'published',
+            is_live: Boolean(liveInput?.checked),
+            desk_ids: deskIds,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          if (msgEl) msgEl.textContent = data.error || 'सेव करने में त्रुटि हुई।';
+          target.removeAttribute('disabled');
+          target.textContent = 'Update';
+          return;
+        }
+        await reloadList(currentPage);
+      } catch {
+        if (msgEl) msgEl.textContent = 'नेटवर्क त्रुटि। पुनः प्रयास करें।';
+        target.removeAttribute('disabled');
+        target.textContent = 'Update';
+      }
+      return;
+    }
+
     if (target.classList.contains('toggle-status-btn')) {
       const id = target.dataset.id;
       const nextStatus = target.dataset.next;
@@ -259,30 +530,147 @@ const traffic = await getTrafficSummary();
   .stat-card { background: var(--bg-canvas, var(--bg-surface, #ffffff)); border: 1px solid var(--border-hairline, #e5e7eb); padding: 14px 18px; border-radius: 3px; }
   .stat-card span { display: block; font-family: var(--font-display); font-size: 12px; font-weight: 700; color: var(--ink-muted); }
   .stat-card strong { display: block; font-family: var(--font-display); font-size: 26px; font-weight: 800; color: var(--brand-emerald, var(--accent-crimson, #14532d)); margin-top: 2px; }
+
+  .wp-subsubsub {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 18px 0;
+    font-size: 13px;
+  }
+  .wp-status-tab {
+    background: none;
+    border: 0;
+    padding: 4px 2px;
+    cursor: pointer;
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-muted, #6b7280);
+  }
+  .wp-status-tab:hover { color: var(--ink-primary, #111827); }
+  .wp-status-tab.is-active {
+    color: var(--ink-primary, #111827);
+    font-weight: 800;
+    border-bottom: 2px solid var(--brand-emerald, var(--accent-crimson, #14532d));
+  }
+  .wp-sep { color: #cbd5e1; font-size: 12px; user-select: none; }
+
   .filter-bar { padding: 14px 18px; border-bottom: 1px solid var(--border-hairline); display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   .pagination-bar { padding: 14px 18px; border-top: 1px solid var(--border-hairline); display: flex; justify-content: space-between; align-items: center; gap: 12px; font-family: var(--font-display); font-size: 13px; font-weight: 700; color: var(--ink-secondary); }
   .pagination-bar button:disabled { opacity: 0.45; cursor: not-allowed; }
+
   .cms-table { width: 100%; border-collapse: collapse; }
   .cms-table th { background: var(--bg-subtle); text-align: left; padding: 10px 16px; font-family: var(--font-display); font-size: 13px; color: var(--ink-secondary); border-bottom: 1px solid var(--border-hairline); }
-  .cms-table td { padding: 12px 16px; border-bottom: 1px solid var(--border-hairline); vertical-align: middle; }
+  .cms-table td { padding: 12px 16px; border-bottom: 1px solid var(--border-hairline); vertical-align: top; }
+
+  .wp-title-wrap { line-height: 1.45; }
+  .wp-title-link {
+    font-weight: 700;
+    font-size: 15px;
+    color: var(--ink-primary, #111827);
+    text-decoration: none;
+  }
+  .wp-title-link:hover {
+    color: var(--brand-emerald, var(--accent-crimson, #14532d));
+    text-decoration: underline;
+  }
+  .wp-draft-state { font-size: 13px; font-weight: 700; color: #92400e; }
+  .wp-live-pill {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    border-radius: 2px;
+    background: #dc2626;
+    color: #ffffff;
+    vertical-align: middle;
+  }
+
+  .wp-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 5px;
+    font-size: 12.5px;
+    opacity: 0.72;
+    transition: opacity 0.12s ease;
+  }
+  .wp-article-row:hover .wp-row-actions,
+  .wp-article-row:focus-within .wp-row-actions { opacity: 1; }
+  .wp-action-link,
+  .wp-action-btn {
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #2563eb;
+    text-decoration: none;
+  }
+  .wp-action-link:hover,
+  .wp-action-btn:hover { text-decoration: underline; }
+  .wp-action-btn.is-danger { color: #dc2626; }
+
+  .wp-article-row.is-hidden-for-qe { display: none; }
+  .wp-quick-edit-row td { background: #f8fafc; padding: 0; border-bottom: 2px solid var(--brand-emerald, var(--accent-crimson, #14532d)); }
+  .wp-qe-box { padding: 16px 18px; }
+  .wp-qe-header { font-family: var(--font-display); font-size: 12px; letter-spacing: 0.04em; color: var(--ink-secondary); margin-bottom: 12px; }
+  .wp-qe-grid { display: grid; grid-template-columns: 1.4fr 1fr 0.9fr; gap: 16px; }
+  .wp-qe-col { display: flex; flex-direction: column; gap: 10px; }
+  .wp-qe-field { display: flex; flex-direction: column; gap: 4px; }
+  .wp-qe-field span,
+  .wp-qe-label { font-family: var(--font-display); font-size: 12px; font-weight: 700; color: var(--ink-secondary); }
+  .wp-qe-checklist {
+    max-height: 150px;
+    overflow-y: auto;
+    border: 1px solid var(--border-hairline, #e5e7eb);
+    background: #ffffff;
+    border-radius: 3px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .wp-qe-check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+  .wp-qe-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-hairline, #e5e7eb);
+  }
+  .wp-qe-msg { font-size: 13px; font-weight: 700; color: #dc2626; }
+
   .status-badge { display: inline-block; padding: 2px 8px; border-radius: 2px; font-family: var(--font-display); font-size: 12px; font-weight: 700; }
   .status-badge.is-pub { background: #dcfce7; color: #15803d; }
   .status-badge.is-draft { background: #fef3c7; color: #92400e; }
-  .row-actions { display: flex; gap: 6px; }
+
   @media (max-width: 900px) {
     .stats-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .wp-qe-grid { grid-template-columns: 1fr; }
   }
   @media (max-width: 720px) {
     .filter-bar { padding: 12px; }
     .filter-bar .cms-input,
     .filter-bar .cms-select { max-width: none !important; flex: 1 1 100%; }
     .filter-bar .cms-btn { width: 100%; justify-content: center; }
+    .wp-row-actions { opacity: 1; }
     .cms-table thead { display: none; }
     .cms-table,
     .cms-table tbody,
     .cms-table tr,
     .cms-table td { display: block; width: 100%; }
-    .cms-table tr {
+    .cms-table tr.wp-article-row {
       padding: 12px 14px;
       border-bottom: 1px solid var(--border-hairline);
     }
@@ -290,10 +678,9 @@ const traffic = await getTrafficSummary();
       padding: 3px 0;
       border: 0;
     }
-    .cms-table td:first-child { font-size: 15px; line-height: 1.4; margin-bottom: 4px; }
-    .cms-table td:last-child { margin-top: 8px; }
-    .row-actions { flex-wrap: wrap; }
-    .row-actions .cms-btn { flex: 1; justify-content: center; }
+    .wp-col-cat,
+    .wp-col-status,
+    .wp-col-date { display: inline-block !important; width: auto !important; margin-right: 10px; font-size: 12.5px; color: var(--ink-muted); }
     .pagination-bar { flex-wrap: wrap; justify-content: center; text-align: center; padding: 12px; }
   }
 </style>

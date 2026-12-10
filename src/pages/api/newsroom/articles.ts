@@ -14,6 +14,7 @@ export const GET: APIRoute = async ({ request, url }) => {
   if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
 
   const e = env as any;
+  await ensureLiveBlogSchema(e.DB);
   const q = (url.searchParams.get('q') || '').trim();
   const status = (url.searchParams.get('status') || '').trim();
   const desk = (url.searchParams.get('desk') || '').trim();
@@ -41,11 +42,13 @@ export const GET: APIRoute = async ({ request, url }) => {
   const totalPages = Math.max(1, Math.ceil(total / limit));
 
   const sql = `
-    SELECT p.id, p.title, p.slug, p.status, p.published_at, p.created_at,
+    SELECT p.id, p.title, p.slug, p.status, COALESCE(p.is_live, 0) AS is_live, p.published_at, p.created_at,
            (SELECT t.slug FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
             WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category' LIMIT 1) AS desk_slug,
            (SELECT GROUP_CONCAT(t.label, ', ') FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
-            WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category') AS desk_name
+            WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category') AS desk_name,
+           (SELECT GROUP_CONCAT(t.id, ',') FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
+            WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category') AS desk_ids
     FROM ec_posts p
     ${whereSql}
     ORDER BY COALESCE(p.published_at, p.created_at) DESC LIMIT ? OFFSET ?
@@ -123,6 +126,63 @@ export const PATCH: APIRoute = async ({ request }) => {
       .bind(newStatus, publishedAt, now, id)
       .run();
     return jsonResponse({ ok: true, status: newStatus });
+  }
+
+  // WordPress-style Quick Edit (metadata only, preserves content/excerpt/featured_image)
+  if (body.action === 'quick_edit') {
+    const title = String(body.title || '').trim();
+    if (!title) return jsonResponse({ error: 'शीर्षक आवश्यक है' }, 400);
+
+    const rawSlug = String(body.slug || '').trim();
+    const slug = rawSlug ? slugify(rawSlug) : slugify(title);
+    const status = body.status === 'draft' ? 'draft' : 'published';
+    const isLive = body.is_live ? 1 : 0;
+    const rawDate = String(body.published_at || '').trim();
+    let publishedAt: string | null = null;
+    if (rawDate) {
+      const parsed = new Date(rawDate);
+      if (!Number.isNaN(parsed.getTime())) {
+        publishedAt = parsed.toISOString();
+      }
+    }
+    if (status === 'published' && !publishedAt) {
+      publishedAt = now;
+    }
+
+    await ensureLiveBlogSchema(e.DB);
+    if (publishedAt) {
+      await e.DB.prepare(
+        `UPDATE ec_posts SET title = ?, slug = ?, status = ?, is_live = ?, published_at = ?, updated_at = ? WHERE id = ?`
+      )
+        .bind(title, slug, status, isLive, publishedAt, now, id)
+        .run();
+    } else {
+      await e.DB.prepare(
+        `UPDATE ec_posts SET title = ?, slug = ?, status = ?, is_live = ?, updated_at = ? WHERE id = ?`
+      )
+        .bind(title, slug, status, isLive, now, id)
+        .run();
+    }
+
+    if (Array.isArray(body.desk_ids)) {
+      const deskIds: string[] = Array.from(
+        new Set(body.desk_ids.map((x: unknown) => String(x || '').trim()).filter(Boolean))
+      );
+      await e.DB.prepare(
+        `DELETE FROM content_taxonomies WHERE collection = 'posts' AND entry_id = ? AND taxonomy_id IN (SELECT id FROM taxonomies WHERE name = 'category')`
+      )
+        .bind(id)
+        .run();
+      for (const deskId of deskIds) {
+        await e.DB.prepare(
+          `INSERT OR IGNORE INTO content_taxonomies (collection, entry_id, taxonomy_id, status) VALUES ('posts', ?, ?, ?)`
+        )
+          .bind(id, deskId, status)
+          .run();
+      }
+    }
+
+    return jsonResponse({ ok: true, id, slug, title, status, is_live: isLive });
   }
 
   // Full update
