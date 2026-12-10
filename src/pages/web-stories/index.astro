@@ -1,0 +1,74 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getNewsroomSettings } from '../../lib/newsroomSettings';
+import { getPublishedWebStories } from '../../lib/webStories';
+
+const [settings, stories] = await Promise.all([
+  getNewsroomSettings(),
+  getPublishedWebStories(30),
+]);
+---
+
+<BaseLayout
+  title={`Web Stories | ${settings.site_name}`}
+  description={`${settings.site_name} की विज़ुअल वेब स्टोरीज़ — ताज़ा समाचार, फोटो स्टोरी और प्रमुख घटनाक्रम।`}
+  currentPath="/web-stories"
+>
+  <section class="container ws-wrap">
+    <header class="ws-head">
+      <span class="ws-eyebrow">Visual Stories</span>
+      <h1>Web Stories</h1>
+      <p>मोबाइल-फ़र्स्ट विज़ुअल स्टोरीज़ — स्वाइप करें और मुख्य समाचार सेकंडों में जानें।</p>
+    </header>
+
+    {stories.length === 0 ? (
+      <div class="ws-empty">
+        अभी कोई Web Story प्रकाशित नहीं हुई है।
+      </div>
+    ) : (
+      <div class="ws-grid">
+        {stories.map((s) => (
+          <a href={`/web-stories/${s.slug}`} class="ws-card">
+            <div class="ws-poster">
+              {s.poster_url ? (
+                <img src={s.poster_url} alt={s.title} loading="lazy" />
+              ) : (
+                <div class="ws-poster-fallback">STORY</div>
+              )}
+              <span class="ws-badge">{s.slides.length} Slides</span>
+            </div>
+            <div class="ws-card-body">
+              <h2>{s.title}</h2>
+              <time datetime={s.published_at}>
+                {new Date(s.published_at).toLocaleDateString('hi-IN', {
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                })}
+              </time>
+            </div>
+          </a>
+        ))}
+      </div>
+    )}
+  </section>
+</BaseLayout>
+
+<style>
+  .ws-wrap { padding: 28px 0 56px; display: grid; gap: 24px; }
+  .ws-head { display: grid; gap: 6px; border-bottom: 2px solid var(--border-hairline, #e5e7eb); padding-bottom: 16px; }
+  .ws-eyebrow { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-crimson, #b91c1c); }
+  .ws-head h1 { margin: 0; font-family: var(--font-display); font-size: 30px; }
+  .ws-head p { margin: 0; color: var(--ink-muted, #4b5563); font-size: 14px; }
+  .ws-empty { padding: 32px; text-align: center; background: var(--bg-surface, #fff); border: 1px solid var(--border-hairline, #e5e7eb); border-radius: 10px; color: var(--ink-muted); }
+  .ws-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px; }
+  .ws-card { display: grid; grid-template-rows: auto 1fr; background: var(--bg-surface, #fff); border: 1px solid var(--border-hairline, #e5e7eb); border-radius: 12px; overflow: hidden; text-decoration: none; color: inherit; transition: transform 0.15s ease; }
+  .ws-card:hover { transform: translateY(-2px); }
+  .ws-poster { position: relative; aspect-ratio: 3 / 4; background: #111827; overflow: hidden; }
+  .ws-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ws-poster-fallback { width: 100%; height: 100%; display: grid; place-items: center; color: #fff; font-weight: 800; }
+  .ws-badge { position: absolute; top: 10px; right: 10px; background: rgba(0, 0, 0, 0.72); color: #fff; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
+  .ws-card-body { padding: 12px 14px; display: grid; gap: 6px; }
+  .ws-card-body h2 { margin: 0; font-size: 15px; line-height: 1.4; }
+  .ws-card-body time { font-size: 12px; color: var(--ink-muted, #6b7280); }
+</style>

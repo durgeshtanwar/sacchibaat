@@ -4,7 +4,7 @@ import '../styles/tokens.css';
 
 interface Props {
   title: string;
-  activeNav: 'articles' | 'compose' | 'desks' | 'media' | 'ads' | 'menus' | 'social' | 'google' | 'settings';
+  activeNav: 'articles' | 'compose' | 'desks' | 'media' | 'ads' | 'menus' | 'social' | 'stories' | 'google' | 'settings';
 }
 
 const { title, activeNav } = Astro.props;
@@ -14,6 +14,7 @@ const navLinks = [
   { key: 'articles', label: 'खबरें (Articles)', href: '/newsroom' },
   { key: 'compose', label: 'नई खबर लिखें', href: '/newsroom/articles/new' },
   { key: 'desks', label: 'श्रेणियां (Categories)', href: '/newsroom/desks' },
+  { key: 'stories', label: 'Web Stories', href: '/newsroom/stories' },
   { key: 'media', label: 'मीडिया लाइब्रेरी', href: '/newsroom/media' },
   { key: 'ads', label: 'विज्ञापन (Ads)', href: '/newsroom/ads' },
   { key: 'menus', label: 'नेविगेशन मेनू', href: '/newsroom/menus' },

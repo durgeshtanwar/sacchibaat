@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { getAllDesks, getAllArticles, articleUrl } from '../lib/newsData';
+import { getPublishedWebStories } from '../lib/webStories';
 
 function escapeXml(str: string): string {
   return str
@@ -12,9 +13,13 @@ function escapeXml(str: string): string {
 
 export const GET: APIRoute = async ({ url }) => {
   const origin = url.origin;
-  const [desks, articles] = await Promise.all([getAllDesks(), getAllArticles(500)]);
+  const [desks, articles, stories] = await Promise.all([
+    getAllDesks(),
+    getAllArticles(500),
+    getPublishedWebStories(100),
+  ]);
 
-  const staticPaths = ['/', '/about', '/contact'];
+  const staticPaths = ['/', '/about', '/contact', '/advertise', '/web-stories'];
   const deskPaths = desks.map((d) => `/category/${d.slug}`);
 
   const urlEntries: string[] = [];
@@ -25,6 +30,14 @@ export const GET: APIRoute = async ({ url }) => {
   for (const a of articles) {
     const loc = `${origin}${articleUrl(a)}`;
     const lastmod = a.published_at ? new Date(a.published_at).toISOString().slice(0, 10) : '';
+    urlEntries.push(
+      `  <url><loc>${escapeXml(loc)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</url>`
+    );
+  }
+
+  for (const s of stories) {
+    const loc = `${origin}/web-stories/${s.slug}`;
+    const lastmod = s.updated_at ? new Date(s.updated_at).toISOString().slice(0, 10) : '';
     urlEntries.push(
       `  <url><loc>${escapeXml(loc)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</url>`
     );
