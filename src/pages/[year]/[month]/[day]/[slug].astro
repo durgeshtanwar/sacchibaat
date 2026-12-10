@@ -25,15 +25,12 @@ const renderedBodyHtml = injectMidArticleAds(article.body_html, midBodyAds, 2);
 const related = all
   .filter((a) => a.id !== article.id && a.desk_slug === article.desk_slug)
   .slice(0, 3);
-const latestRail = all.filter((a) => a.id !== article.id).slice(0, 5);
-const topFive = all.slice(0, 5);
+const latestRail = all.filter((a) => a.id !== article.id).slice(0, 4);
 
 const inlineImgMatch = article.body_html.match(/<img[^>]+src=["']([^"']+)["']/i);
 const previewImage = article.featured_image_url || (inlineImgMatch ? inlineImgMatch[1] : '');
 
 const canonicalUrl = `${Astro.url.origin}${articleUrl(article)}`;
-const waShareUrl = `https://wa.me/?text=${encodeURIComponent(article.title + ' ' + canonicalUrl)}`;
-const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(article.title)}&url=${encodeURIComponent(canonicalUrl)}`;
 ---
 
 <BaseLayout
@@ -45,24 +42,21 @@ const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(ar
   publishedTime={article.published_at}
   editPostId={article.id}
 >
-  <div class="container article-layout">
-    <!-- Main Reading Column (8 cols, max 720px prose) -->
-    <article class="article-main" data-track-post-id={article.id}>
-      <nav class="breadcrumb" aria-label="Breadcrumb">
+  <article class="container sb-magazine-article" data-track-post-id={article.id}>
+    <header class="sb-article-head">
+      <nav class="sb-breadcrumb" aria-label="Breadcrumb">
         <a href="/">होम</a>
         <span>›</span>
         <a href={`/category/${article.desk_slug}`}>{article.desk_name_hi}</a>
       </nav>
 
-      <a href={`/category/${article.desk_slug}`} class="badge-desk">{article.desk_name_hi}</a>
+      <a href={`/category/${article.desk_slug}`} class="sb-desk-pill">{article.desk_name_hi}</a>
+      <h1 class="sb-headline">{article.title}</h1>
+      {article.dek && <p class="sb-dek">{article.dek}</p>}
 
-      <h1 class="article-title">{article.title}</h1>
-
-      {article.dek && <p class="article-dek">{article.dek}</p>}
-
-      <div class="article-byline-bar">
-        <div class="byline-meta">
-          <a href={`/author/${article.author_slug}`} class="byline-author">{article.author_name}</a>
+      <div class="sb-meta-bar">
+        <div class="sb-byline">
+          <a href={`/author/${article.author_slug}`} class="sb-author">{article.author_name}</a>
           <span>•</span>
           <time datetime={article.published_at}>{formatHindiDate(article.published_at)}</time>
           <span>•</span>
@@ -71,18 +65,22 @@ const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(ar
         </div>
         <SocialShareBar title={article.title} url={canonicalUrl} compact />
       </div>
+    </header>
 
+    {article.featured_image_url && (
+      <figure class="sb-hero-figure">
+        <img src={article.featured_image_url} alt={article.featured_image_alt || article.title} />
+        {article.featured_image_caption && <figcaption>{article.featured_image_caption}</figcaption>}
+      </figure>
+    )}
+
+    <div class="sb-prose-col">
       <AdSlot placement="article_after_headline" deskSlug={article.desk_slug} />
 
-      {article.featured_image_url && (
-        <figure class="article-hero-img">
-          <img src={article.featured_image_url} alt={article.featured_image_alt} />
-        </figure>
-      )}
-
-      <div class="article-prose" set:html={renderedBodyHtml} />
+      <div class="sb-prose" set:html={renderedBodyHtml} />
 
       <SocialShareBar title={article.title} url={canonicalUrl} />
+
       <WhatsAppStoryCard
         title={article.title}
         deskName={article.desk_name_hi}
@@ -98,42 +96,43 @@ const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(ar
       <AdSlot placement="article_after_body" deskSlug={article.desk_slug} />
 
       {article.tags.length > 0 && (
-        <div class="article-tags">
-          <span class="tags-label">विषय:</span>
+        <div class="sb-tags">
+          <span class="sb-tags-label">टैग्स:</span>
           {article.tags.map((tag) => (
-            <a href={`/tag/${tag.slug}`} class="tag-chip">{tag.name}</a>
+            <a href={`/tag/${tag.slug}`} class="sb-tag-chip">{tag.name}</a>
           ))}
         </div>
       )}
+    </div>
 
-      {related.length > 0 && (
-        <section class="related-section">
-          <div class="section-header">
-            <h2>संबंधित खबरें</h2>
-          </div>
-          <div class="related-grid">
-            {related.map((item) => (
-              <article class="related-card">
-                {item.featured_image_url && (
-                  <a href={articleUrl(item)} class="related-card__img">
-                    <img src={item.featured_image_url} alt={item.featured_image_alt} loading="lazy" />
-                  </a>
-                )}
-                <h3><a href={articleUrl(item)}>{item.title}</a></h3>
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
-    </article>
-
-    <!-- Article Right Rail (4 cols) -->
-    <aside class="article-rail">
-      <div class="rail-box">
-        <div class="rail-heading">
-          <h2>ताज़ा खबरें</h2>
+    {related.length > 0 && (
+      <section class="sb-related-strip">
+        <div class="sb-strip-head">
+          <h2>संबंधित खबरें</h2>
+          <a href={`/category/${article.desk_slug}`}>सभी देखें →</a>
         </div>
-        <ul class="mini-feed">
+        <div class="sb-related-grid">
+          {related.map((item) => (
+            <article class="sb-rel-card">
+              {item.featured_image_url && (
+                <a href={articleUrl(item)} class="sb-rel-img">
+                  <img src={item.featured_image_url} alt={item.title} loading="lazy" />
+                </a>
+              )}
+              <div class="sb-rel-body">
+                <h3><a href={articleUrl(item)}>{item.title}</a></h3>
+                <time datetime={item.published_at}>{formatHindiDate(item.published_at)}</time>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+    )}
+
+    <section class="sb-bottom-discovery">
+      <div class="sb-latest-box">
+        <h2>ताज़ा समाचार</h2>
+        <ul>
           {latestRail.map((item) => (
             <li>
               <a href={articleUrl(item)}>{item.title}</a>
@@ -142,328 +141,216 @@ const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(ar
           ))}
         </ul>
       </div>
-
-      <AdSlot placement="sidebar_300x250" deskSlug={article.desk_slug} compact />
-
-      <div class="rail-box">
-        <div class="rail-heading">
-          <h2>प्रमुख खबरें</h2>
-        </div>
-        <ol class="top5-mini">
-          {topFive.map((item, idx) => (
-            <li>
-              <span class="num">{String(idx + 1).padStart(2, '0')}</span>
-              <a href={articleUrl(item)}>{item.title}</a>
-            </li>
-          ))}
-        </ol>
+      <div class="sb-sponsor-box">
+        <AdSlot placement="sidebar_300x250" deskSlug={article.desk_slug} compact />
       </div>
-    </aside>
-  </div>
+    </section>
+  </article>
 </BaseLayout>
 
-<script is:inline>
-  const copyBtn = document.getElementById('copy-link-btn');
-  if (copyBtn) {
-    copyBtn.addEventListener('click', async () => {
-      const url = copyBtn.getAttribute('data-url') || window.location.href;
-      try {
-        await navigator.clipboard.writeText(url);
-        copyBtn.textContent = 'कॉपी हुआ ✓';
-        setTimeout(() => (copyBtn.textContent = 'लिंक कॉपी'), 2000);
-      } catch {
-        copyBtn.textContent = url;
-      }
-    });
-  }
-</script>
-
 <style>
-  .article-layout {
+  .sb-magazine-article {
+    padding-top: 28px;
+    padding-bottom: 56px;
     display: grid;
-    grid-template-columns: 8fr 4fr;
     gap: 28px;
-    padding-top: 24px;
-    align-items: start;
   }
-
-  .article-main {
-    background: var(--bg-surface);
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--radius-xs);
-    padding: 28px 32px;
+  .sb-article-head {
+    max-width: 820px;
+    margin: 0 auto;
+    width: 100%;
+    text-align: center;
+    display: grid;
+    gap: 12px;
+    justify-items: center;
   }
-
-  .breadcrumb {
+  .sb-breadcrumb {
     display: flex;
     gap: 8px;
     font-size: 13px;
     color: var(--ink-muted);
-    margin-bottom: 14px;
   }
-
-  .article-title {
-    font-size: 36px;
+  .sb-desk-pill {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: #fef2f2;
+    color: #b91c1c;
+    font-size: 12px;
     font-weight: 800;
-    line-height: 1.45;
-    margin: 12px 0 10px;
-    max-width: 720px;
+    border: 1px solid #fecaca;
   }
-
-  .article-dek {
-    font-size: 18px;
-    line-height: 1.65;
-    color: var(--ink-secondary);
-    margin: 0 0 18px;
-    max-width: 720px;
-  }
-
-  .article-byline-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-    padding: 12px 0;
-    border-top: 1px solid var(--border-hairline);
-    border-bottom: 1px solid var(--border-hairline);
-    margin-bottom: 20px;
-  }
-
-  .byline-meta {
-    display: flex;
-    gap: 8px;
-    font-size: 14px;
-    color: var(--ink-secondary);
-  }
-
-  .byline-author {
-    font-weight: 700;
+  .sb-headline {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(28px, 4.2vw, 42px);
+    font-weight: 800;
+    line-height: 1.35;
     color: var(--ink-primary);
   }
-
-  .share-actions {
-    display: flex;
-    gap: 8px;
+  .sb-dek {
+    margin: 0;
+    font-size: 17px;
+    line-height: 1.6;
+    color: var(--ink-secondary);
+    max-width: 66ch;
   }
-
-  .share-btn {
-    border: 1px solid var(--border-hairline);
-    background: var(--bg-paper);
-    color: var(--ink-primary);
-    padding: 5px 10px;
-    border-radius: var(--radius-xs);
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: var(--font-body);
-  }
-
-  .share-btn:hover {
-    border-color: var(--accent-crimson);
-    color: var(--accent-crimson);
-  }
-
-  .article-hero-img {
-    margin: 0 0 24px;
-    aspect-ratio: 16 / 9;
-    background: var(--bg-subtle);
-    border-radius: var(--radius-xs);
-    overflow: hidden;
-  }
-
-  .article-hero-img img {
+  .sb-meta-bar {
     width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .article-prose {
-    max-width: 720px;
-    font-size: 18px;
-    line-height: 1.75;
-    color: var(--ink-primary);
-  }
-
-  .article-prose :global(p) {
-    margin: 0 0 1.25em;
-  }
-
-  .article-prose :global(blockquote) {
-    margin: 20px 0;
-    padding: 12px 18px;
-    border-left: 3px solid var(--accent-crimson);
-    background: var(--bg-paper);
-    font-weight: 500;
-  }
-
-  .article-prose :global(img) {
-    margin: 20px 0;
-    border-radius: var(--radius-xs);
-  }
-
-  .article-tags {
+    padding-top: 12px;
+    border-top: 1px solid var(--border-hairline);
     display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
     align-items: center;
+    gap: 12px;
+  }
+  .sb-byline {
+    display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin-top: 28px;
-    padding-top: 16px;
+    font-size: 13px;
+    color: var(--ink-muted);
+    align-items: center;
+  }
+  .sb-author {
+    font-weight: 700;
+    color: var(--ink-primary);
+  }
+  .sb-hero-figure {
+    max-width: 960px;
+    width: 100%;
+    margin: 0 auto;
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--bg-paper);
+    border: 1px solid var(--border-hairline);
+  }
+  .sb-hero-figure img {
+    width: 100%;
+    max-height: 520px;
+    object-fit: cover;
+    display: block;
+  }
+  .sb-hero-figure figcaption {
+    padding: 8px 14px;
+    font-size: 12px;
+    color: var(--ink-muted);
     border-top: 1px solid var(--border-hairline);
   }
-
-  .tags-label {
-    font-size: 13px;
-    font-weight: 700;
+  .sb-prose-col {
+    max-width: 740px;
+    width: 100%;
+    margin: 0 auto;
+    display: grid;
+    gap: 20px;
+  }
+  .sb-prose {
+    font-size: 18px;
+    line-height: 1.85;
+    color: var(--ink-primary);
+  }
+  .sb-prose :global(p) { margin: 0 0 18px; }
+  .sb-prose :global(img) {
+    max-width: 100%;
+    height: auto;
+    border-radius: 8px;
+    margin: 14px 0;
+  }
+  .sb-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-hairline);
+  }
+  .sb-tags-label { font-size: 13px; font-weight: 700; color: var(--ink-muted); }
+  .sb-tag-chip {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--bg-paper);
+    border: 1px solid var(--border-hairline);
+    font-size: 12px;
     color: var(--ink-secondary);
   }
-
-  .tag-chip {
-    border: 1px solid var(--border-hairline);
-    background: var(--bg-paper);
-    padding: 3px 10px;
-    border-radius: var(--radius-xs);
-    font-size: 12px;
-    font-weight: 600;
+  .sb-related-strip {
+    max-width: 1060px;
+    width: 100%;
+    margin: 12px auto 0;
+    padding-top: 24px;
+    border-top: 2px solid #b91c1c;
   }
-
-  .related-section {
-    margin-top: 32px;
+  .sb-strip-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
   }
-
-  .related-grid {
+  .sb-strip-head h2 { margin: 0; font-size: 22px; }
+  .sb-strip-head a { font-size: 13px; font-weight: 700; color: #b91c1c; }
+  .sb-related-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 16px;
+    gap: 18px;
   }
-
-  .related-card__img {
-    display: block;
-    aspect-ratio: 16 / 9;
-    background: var(--bg-subtle);
-    border-radius: var(--radius-xs);
-    overflow: hidden;
-    margin-bottom: 8px;
-  }
-
-  .related-card__img img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .related-card h3 {
-    font-size: 15px;
-    font-weight: 700;
-    line-height: 1.45;
-  }
-
-  .article-rail {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    position: sticky;
-    top: 56px;
-  }
-
-  .rail-box {
+  .sb-rel-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-hairline);
-    border-radius: var(--radius-xs);
-    padding: 16px;
-  }
-
-  .rail-heading {
-    border-bottom: 2px solid var(--border-strong);
-    padding-bottom: 8px;
-    margin-bottom: 12px;
-  }
-
-  .rail-heading h2 {
-    font-size: 18px;
-    font-weight: 800;
-  }
-
-  .mini-feed {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .mini-feed li {
-    padding: 10px 0;
-    border-bottom: 1px solid var(--border-hairline);
-  }
-
-  .mini-feed li:last-child {
-    border-bottom: none;
-  }
-
-  .mini-feed a {
-    display: block;
-    font-size: 14px;
-    font-weight: 700;
-    line-height: 1.45;
-    margin-bottom: 4px;
-  }
-
-  .mini-feed time {
-    font-size: 12px;
-    color: var(--ink-muted);
-  }
-
-  .top5-mini {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .top5-mini li {
+    border-radius: 10px;
+    overflow: hidden;
     display: grid;
-    grid-template-columns: 26px 1fr;
-    gap: 10px;
-    padding: 9px 0;
+    grid-template-rows: auto 1fr;
+  }
+  .sb-rel-img img {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    display: block;
+  }
+  .sb-rel-body {
+    padding: 14px;
+    display: grid;
+    gap: 6px;
+  }
+  .sb-rel-body h3 { margin: 0; font-size: 16px; line-height: 1.45; }
+  .sb-rel-body time { font-size: 12px; color: var(--ink-muted); }
+
+  .sb-bottom-discovery {
+    max-width: 1060px;
+    width: 100%;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 1.6fr 1fr;
+    gap: 24px;
+    align-items: start;
+  }
+  .sb-latest-box {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: 10px;
+    padding: 18px 20px;
+  }
+  .sb-latest-box h2 { margin: 0 0 12px; font-size: 18px; }
+  .sb-latest-box ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .sb-latest-box li {
+    display: grid;
+    gap: 2px;
+    padding-bottom: 10px;
     border-bottom: 1px solid var(--border-hairline);
   }
+  .sb-latest-box li:last-child { border-bottom: none; padding-bottom: 0; }
+  .sb-latest-box a { font-weight: 700; font-size: 15px; line-height: 1.4; }
+  .sb-latest-box time { font-size: 12px; color: var(--ink-muted); }
 
-  .top5-mini li:last-child {
-    border-bottom: none;
-  }
-
-  .top5-mini .num {
-    font-family: var(--font-display);
-    font-size: 18px;
-    font-weight: 800;
-    color: var(--accent-crimson);
-  }
-
-  .top5-mini a {
-    font-size: 14px;
-    font-weight: 700;
-    line-height: 1.45;
-  }
-
-  @media (max-width: 1023px) {
-    .article-layout {
+  @media (max-width: 820px) {
+    .sb-related-grid,
+    .sb-bottom-discovery {
       grid-template-columns: 1fr;
     }
-    .article-rail {
-      position: static;
-    }
-  }
-
-  @media (max-width: 639px) {
-    .article-main {
-      padding: 18px 16px;
-    }
-    .article-title {
-      font-size: 26px;
-    }
-    .article-prose {
-      font-size: 17px;
-    }
-    .related-grid {
-      grid-template-columns: 1fr;
+    .sb-article-head {
+      text-align: left;
+      justify-items: start;
     }
   }
 </style>
