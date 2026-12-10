@@ -18,6 +18,7 @@ export interface NewsroomSettings {
   public_min_views_threshold: number;
   historical_views_offset: number;
   ad_booking_whatsapp: string;
+  article_template: 'classic-right' | 'left-sidebar' | 'hero-top-right';
 }
 
 export interface NewsroomPage {
@@ -44,6 +45,7 @@ const DEFAULT_SETTINGS: NewsroomSettings = {
   public_min_views_threshold: 10000,
   historical_views_offset: 0,
   ad_booking_whatsapp: '',
+  article_template: 'classic-right',
 };
 
 export async function getNewsroomSettings(): Promise<NewsroomSettings> {
@@ -56,7 +58,7 @@ export async function getNewsroomSettings(): Promise<NewsroomSettings> {
         `SELECT site_name, tagline, edition_label, location_label, breaking_enabled, breaking_label,
                 contact_email, contact_phone, office_address, footer_about, copyright_text,
                 show_public_visitor_counter, show_article_view_counts, public_min_views_threshold,
-                historical_views_offset, ad_booking_whatsapp
+                historical_views_offset, ad_booking_whatsapp, article_template
          FROM newsroom_settings WHERE id = 'default' LIMIT 1`
       ).first();
     } catch {
@@ -84,6 +86,9 @@ export async function getNewsroomSettings(): Promise<NewsroomSettings> {
       public_min_views_threshold: Number(row.public_min_views_threshold ?? 10000),
       historical_views_offset: Number(row.historical_views_offset ?? 0),
       ad_booking_whatsapp: String(row.ad_booking_whatsapp || ''),
+      article_template: (['classic-right', 'left-sidebar', 'hero-top-right'].includes(String(row.article_template || ''))
+        ? String(row.article_template)
+        : 'classic-right') as 'classic-right' | 'left-sidebar' | 'hero-top-right',
     };
   } catch {
     return DEFAULT_SETTINGS;

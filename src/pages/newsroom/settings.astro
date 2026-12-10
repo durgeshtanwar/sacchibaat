@@ -93,6 +93,20 @@ const [settings, aboutPage, contactPage, privacyPage] = await Promise.all([
           <label class="cms-label" for="ad_booking_whatsapp">विज्ञापन बुकिंग WhatsApp नंबर (e.g. 9198XXXXXXXX)</label>
           <input id="ad_booking_whatsapp" class="cms-input" value={settings.ad_booking_whatsapp} placeholder="919829000000" />
         </div>
+        <div>
+          <label class="cms-label" for="article_template">खबर पृष्ठ लेआउट (Article Page Template)</label>
+          <select id="article_template" class="cms-select">
+            <option value="classic-right" selected={settings.article_template === 'classic-right'}>
+              Classic Broadsheet (Right Sidebar)
+            </option>
+            <option value="left-sidebar" selected={settings.article_template === 'left-sidebar'}>
+              Editorial Left-Rail (Left Sidebar)
+            </option>
+            <option value="hero-top-right" selected={settings.article_template === 'hero-top-right'}>
+              Magazine Top-Hero (Banner Top + Right Sidebar)
+            </option>
+          </select>
+        </div>
       </div>
     </div>
 
@@ -147,6 +161,7 @@ const [settings, aboutPage, contactPage, privacyPage] = await Promise.all([
         public_min_views_threshold: Number(document.getElementById('public_min_views_threshold').value || 10000),
         historical_views_offset: Number(document.getElementById('historical_views_offset').value || 0),
         ad_booking_whatsapp: document.getElementById('ad_booking_whatsapp').value,
+        article_template: document.getElementById('article_template').value,
       }),
     });
     msg.textContent = (await res.json()).ok ? 'सेटिंग्स सहेजी गईं!' : 'त्रुटि हुई।';

@@ -60,6 +60,7 @@ export async function ensureTrafficSchema(dbArg?: any): Promise<void> {
     `ALTER TABLE newsroom_settings ADD COLUMN public_min_views_threshold INTEGER NOT NULL DEFAULT 10000`,
     `ALTER TABLE newsroom_settings ADD COLUMN historical_views_offset INTEGER NOT NULL DEFAULT 0`,
     `ALTER TABLE newsroom_settings ADD COLUMN ad_booking_whatsapp TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE newsroom_settings ADD COLUMN article_template TEXT NOT NULL DEFAULT 'classic-right'`,
   ];
 
   for (const sql of alterStatements) {

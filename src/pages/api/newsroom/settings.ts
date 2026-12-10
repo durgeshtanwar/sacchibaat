@@ -33,9 +33,9 @@ export const POST: APIRoute = async ({ request }) => {
        breaking_enabled, breaking_label, contact_email, contact_phone,
        office_address, footer_about, copyright_text,
        show_public_visitor_counter, show_article_view_counts,
-       public_min_views_threshold, historical_views_offset, ad_booking_whatsapp,
+       public_min_views_threshold, historical_views_offset, ad_booking_whatsapp, article_template,
        updated_at
-     ) VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ) VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        site_name = excluded.site_name,
        tagline = excluded.tagline,
@@ -53,6 +53,7 @@ export const POST: APIRoute = async ({ request }) => {
        public_min_views_threshold = excluded.public_min_views_threshold,
        historical_views_offset = excluded.historical_views_offset,
        ad_booking_whatsapp = excluded.ad_booking_whatsapp,
+       article_template = excluded.article_template,
        updated_at = excluded.updated_at`
   )
     .bind(
@@ -72,6 +73,9 @@ export const POST: APIRoute = async ({ request }) => {
       Math.max(0, Number(body.public_min_views_threshold ?? 10000) || 0),
       Math.max(0, Number(body.historical_views_offset ?? 0) || 0),
       String(body.ad_booking_whatsapp || '').trim(),
+      ['classic-right', 'left-sidebar', 'hero-top-right'].includes(String(body.article_template || ''))
+        ? String(body.article_template)
+        : 'classic-right',
       now
     )
     .run();
