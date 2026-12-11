@@ -105,20 +105,36 @@ try {
       <input type="hidden" id="story-id" value="" />
 
       <div class="autofill-box">
-        <label class="cms-label" for="news-autofill-select" style="margin-bottom:6px;">
-          खबर चुनकर ऑटो-भरें (Quick Fill from News)
-        </label>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <select id="news-autofill-select" class="cms-select" style="flex:1; min-width:220px;">
-            <option value="">-- किसी खबर को चुनें --</option>
-            {newsOptions.map((n) => (
-              <option value={n.id}>{n.title}</option>
-            ))}
-          </select>
-          <button type="button" id="autofill-story-btn" class="cms-btn cms-btn-primary">स्टोरी भरें</button>
-          <button type="button" id="append-news-slide-btn" class="cms-btn">+ स्लाइड जोड़ें</button>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+          <label class="cms-label" for="news-search-input" style="margin:0;">
+            खबरें चुनकर स्टोरी बनाएं (1 या कई खबरें एक साथ चुनें)
+          </label>
+          <span id="news-selected-count" class="news-count-pill">0 चयनित</span>
         </div>
-        <p class="autofill-hint">खबर चुनते ही उसका शीर्षक, मुख्य चित्र और संक्षिप्त सार अपने आप स्टोरी में भर जाएगा।</p>
+        <input
+          id="news-search-input"
+          class="cms-input"
+          type="search"
+          placeholder="खबर खोजें (शीर्षक लिखें)..."
+          style="margin-bottom:8px;"
+        />
+        <div id="news-multi-list" class="news-multi-list" role="group" aria-label="खबरें चुनें">
+          {newsOptions.map((n) => (
+            <label class="news-multi-item" data-title={n.title.toLowerCase()}>
+              <input type="checkbox" class="news-multi-cb" value={n.id} />
+              {n.image_url && (
+                <img src={n.image_url} alt="" class="news-multi-thumb" loading="lazy" />
+              )}
+              <span class="news-multi-title">{n.title}</span>
+            </label>
+          ))}
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+          <button type="button" id="autofill-story-btn" class="cms-btn cms-btn-primary">चुनी खबरों से स्टोरी भरें</button>
+          <button type="button" id="append-news-slide-btn" class="cms-btn">+ स्लाइड्स में जोड़ें</button>
+          <button type="button" id="clear-news-sel-btn" class="cms-btn">चयन हटाएं</button>
+        </div>
+        <p class="autofill-hint">1 खबर चुनने पर उसी का शीर्षक व चित्र लगेगा; कई खबरें चुनने पर हर खबर की अलग स्लाइड अपने आप बन जाएगी।</p>
       </div>
 
       <div>
@@ -208,9 +224,12 @@ try {
     const storyMsg = document.getElementById('story-msg');
     const resetBtn = document.getElementById('story-reset-btn');
     const formTitle = document.getElementById('story-form-title');
-    const newsSelect = document.getElementById('news-autofill-select');
+    const newsSearchInput = document.getElementById('news-search-input');
+    const newsMultiList = document.getElementById('news-multi-list');
+    const newsSelectedCount = document.getElementById('news-selected-count');
     const autofillBtn = document.getElementById('autofill-story-btn');
     const appendSlideBtn = document.getElementById('append-news-slide-btn');
+    const clearNewsSelBtn = document.getElementById('clear-news-sel-btn');
     const posterInput = document.getElementById('story-poster');
     const posterPreviewWrap = document.getElementById('poster-preview-wrap');
     const posterPreviewImg = document.getElementById('poster-preview-img');
@@ -296,30 +315,61 @@ try {
       slidesContainer.appendChild(card);
     }
 
-    function fillFromSelectedNews(mode) {
-      const id = newsSelect?.value;
-      const item = newsById.get(String(id || ''));
-      if (!item) return;
+    function getSelectedNewsItems() {
+      const checked = Array.from(document.querySelectorAll('.news-multi-cb:checked'));
+      return checked.map((cb) => newsById.get(String(cb.value))).filter(Boolean);
+    }
 
-      const slidePayload = {
+    function updateSelectedCount() {
+      const count = document.querySelectorAll('.news-multi-cb:checked').length;
+      if (newsSelectedCount) newsSelectedCount.textContent = `${count} चयनित`;
+    }
+
+    newsMultiList?.addEventListener('change', updateSelectedCount);
+    newsSearchInput?.addEventListener('input', () => {
+      const q = (newsSearchInput.value || '').trim().toLowerCase();
+      document.querySelectorAll('.news-multi-item').forEach((el) => {
+        const t = el.getAttribute('data-title') || '';
+        el.style.display = !q || t.includes(q) ? 'flex' : 'none';
+      });
+    });
+    clearNewsSelBtn?.addEventListener('click', () => {
+      document.querySelectorAll('.news-multi-cb:checked').forEach((cb) => { cb.checked = false; });
+      updateSelectedCount();
+    });
+
+    function fillFromSelectedNews(mode) {
+      const items = getSelectedNewsItems();
+      if (!items.length) {
+        if (storyMsg) storyMsg.textContent = 'कृपया कम से कम 1 खबर चुनें।';
+        return;
+      }
+
+      const slidePayloads = items.map((item) => ({
         image_url: item.image_url || '',
         heading: item.title || '',
         text: item.short_summary || '',
         cta_text: 'पूरी खबर पढ़ें',
         cta_url: item.article_url || '',
-      };
+      }));
 
       if (mode === 'replace') {
-        document.getElementById('story-title').value = item.title || '';
-        document.getElementById('story-slug').value = item.slug || '';
-        if (item.image_url) {
-          posterInput.value = item.image_url;
+        if (items.length === 1) {
+          document.getElementById('story-title').value = items[0].title || '';
+          document.getElementById('story-slug').value = items[0].slug || '';
+        } else {
+          const todayLabel = new Date().toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' });
+          document.getElementById('story-title').value = `आज की ${items.length} प्रमुख खबरें (${todayLabel})`;
+          document.getElementById('story-slug').value = '';
+        }
+        const firstImg = items.find((x) => x.image_url)?.image_url || '';
+        if (firstImg) {
+          posterInput.value = firstImg;
           syncPosterPreview();
         }
         slidesContainer.innerHTML = '';
-        createSlideCard(slidePayload);
+        slidePayloads.forEach((sp) => createSlideCard(sp));
       } else {
-        // Append slide (or fill first empty slide)
         const firstCard = slidesContainer.children[0];
         const firstEmpty =
           slidesContainer.children.length === 1 &&
@@ -329,30 +379,28 @@ try {
         if (firstEmpty) {
           slidesContainer.innerHTML = '';
         }
-        createSlideCard(slidePayload);
+        slidePayloads.forEach((sp) => createSlideCard(sp));
         if (!document.getElementById('story-title').value.trim()) {
-          document.getElementById('story-title').value = item.title || '';
+          if (items.length === 1) {
+            document.getElementById('story-title').value = items[0].title || '';
+          } else {
+            const todayLabel = new Date().toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' });
+            document.getElementById('story-title').value = `आज की ${items.length} प्रमुख खबरें (${todayLabel})`;
+          }
         }
-        if (!posterInput.value.trim() && item.image_url) {
-          posterInput.value = item.image_url;
-          syncPosterPreview();
+        if (!posterInput.value.trim()) {
+          const firstImg = items.find((x) => x.image_url)?.image_url || '';
+          if (firstImg) {
+            posterInput.value = firstImg;
+            syncPosterPreview();
+          }
         }
       }
       if (storyMsg) {
-        storyMsg.textContent = 'खबर से जानकारी भर दी गई — आप सीधे Save कर सकते हैं!';
+        storyMsg.textContent = `${items.length} खबरों से ${items.length} स्लाइड तैयार हैं — आप सीधे Save कर सकते हैं!`;
       }
     }
 
-    // Auto-fill immediately when picking a news item on a blank form
-    newsSelect?.addEventListener('change', () => {
-      if (!newsSelect.value) return;
-      const isBlank =
-        !document.getElementById('story-id').value &&
-        !document.getElementById('story-title').value.trim();
-      if (isBlank) {
-        fillFromSelectedNews('replace');
-      }
-    });
     autofillBtn?.addEventListener('click', () => fillFromSelectedNews('replace'));
     appendSlideBtn?.addEventListener('click', () => fillFromSelectedNews('append'));
 
@@ -366,7 +414,8 @@ try {
       posterInput.value = '';
       syncPosterPreview();
       document.getElementById('story-status').value = 'published';
-      if (newsSelect) newsSelect.value = '';
+      document.querySelectorAll('.news-multi-cb:checked').forEach((cb) => { cb.checked = false; });
+      updateSelectedCount();
       slidesContainer.innerHTML = '';
       createSlideCard();
       if (formTitle) formTitle.textContent = 'नई Web Story बनाएं';
@@ -454,6 +503,49 @@ try {
     border: 1px solid var(--cms-border-strong, #cbd5e1);
     border-radius: var(--cms-radius-md, 8px);
     padding: 12px 14px;
+  }
+  .news-count-pill {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--cms-accent, #4f46e5);
+    color: #ffffff;
+  }
+  .news-multi-list {
+    max-height: 220px;
+    overflow-y: auto;
+    border: 1px solid var(--cms-border-strong, #cbd5e1);
+    border-radius: var(--cms-radius-md, 8px);
+    background: var(--cms-surface, #ffffff);
+    padding: 6px;
+    display: grid;
+    gap: 4px;
+  }
+  .news-multi-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--cms-ink);
+  }
+  .news-multi-item:hover {
+    background: var(--cms-surface-subtle, #f1f5f9);
+  }
+  .news-multi-thumb {
+    width: 34px;
+    height: 34px;
+    border-radius: 5px;
+    object-fit: cover;
+    flex-shrink: 0;
+    border: 1px solid var(--cms-border);
+  }
+  .news-multi-title {
+    line-height: 1.35;
+    font-weight: 500;
   }
   .autofill-hint {
     margin: 6px 0 0;
