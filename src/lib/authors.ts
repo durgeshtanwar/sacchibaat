@@ -1,4 +1,12 @@
-import { toHinglishSlug } from './hinglishSlug';
+function slugifyAuthor(input: string, maxLen = 60): string {
+  return String(input || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, maxLen);
+}
 
 export type NewsroomRole = 'admin' | 'editor' | 'author' | 'contributor';
 
@@ -131,7 +139,7 @@ export async function upsertBylineAndProfile(
 ): Promise<BylineProfile> {
   await ensureRolesAndAuthorsSchema(db);
   const displayName = String(input.display_name || '').trim();
-  const baseSlug = toHinglishSlug(input.slug?.trim() || displayName, 60) || `author-${Date.now()}`;
+  const baseSlug = slugifyAuthor(input.slug?.trim() || displayName, 60) || `author-${Date.now()}`;
   const id = (input.id || '').trim() || `byline-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const nowIso = new Date().toISOString();
 
