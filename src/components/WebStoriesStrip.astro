@@ -1,0 +1,142 @@
+---
+import { getPublishedWebStories } from '../lib/webStories';
+
+interface Props {
+  limit?: number;
+}
+
+const { limit = 4 } = Astro.props;
+const stories = await getPublishedWebStories(limit);
+---
+
+{stories.length > 0 && (
+  <section class="ws-home-strip" aria-label="Web Stories">
+    <div class="ws-home-head">
+      <h2 class="ws-home-title">Web Stories</h2>
+      <a href="/web-stories" class="ws-home-all">सभी देखें →</a>
+    </div>
+    <div class="ws-home-grid">
+      {stories.map((s) => (
+        <a href={`/web-stories/${s.slug}`} class="ws-home-card">
+          <div class="ws-home-media">
+            {s.poster_url ? (
+              <img src={s.poster_url} alt={s.title} loading="lazy" />
+            ) : (
+              <div class="ws-home-fallback">AMP</div>
+            )}
+            <span class="ws-home-count">{s.slides.length} slides</span>
+          </div>
+          <h3 class="ws-home-card-title">{s.title}</h3>
+        </a>
+      ))}
+    </div>
+  </section>
+)}
+
+<style>
+  .ws-home-strip {
+    margin: 28px 0;
+    padding: 18px 20px;
+    background: var(--bg-surface, #ffffff);
+    border: 1px solid var(--border-hairline, #e5e7eb);
+    border-radius: 6px;
+  }
+  .ws-home-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid var(--accent-ochre, var(--accent-crimson, #b45309));
+  }
+  .ws-home-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--ink-primary, #111827);
+  }
+  .ws-home-all {
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent-ochre, var(--accent-crimson, #b45309));
+    text-decoration: none;
+  }
+  .ws-home-all:hover { text-decoration: underline; }
+  .ws-home-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .ws-home-card {
+    display: flex;
+    flex-direction: column;
+    text-decoration: none;
+    color: inherit;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border-hairline, #e5e7eb);
+    background: var(--bg-canvas, #ffffff);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .ws-home-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+  }
+  .ws-home-media {
+    position: relative;
+    aspect-ratio: 3 / 4;
+    background: #111827;
+    overflow: hidden;
+  }
+  .ws-home-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center top;
+    display: block;
+  }
+  .ws-home-fallback {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+    font-weight: 800;
+  }
+  .ws-home-count {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.72);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .ws-home-card-title {
+    margin: 0;
+    padding: 10px 12px;
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--ink-primary, #111827);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  @media (max-width: 760px) {
+    .ws-home-strip { padding: 14px; }
+    .ws-home-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .ws-home-card-title { font-size: 13px; padding: 8px 10px; }
+  }
+</style>
