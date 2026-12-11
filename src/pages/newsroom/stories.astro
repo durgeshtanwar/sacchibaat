@@ -1,23 +1,129 @@
 ---
 import NewsroomLayout from '../../layouts/NewsroomLayout.astro';
 import MediaPickerModal from '../../components/MediaPickerModal.astro';
+import { env } from 'cloudflare:workers';
 import { getAllWebStoriesAdmin } from '../../lib/webStories';
 
 const stories = await getAllWebStoriesAdmin(50);
+
+function extractImageFromRow(row: any): string {
+  if (row.media_storage_key) {
+    return `/_emdash/api/media/file/${String(row.media_storage_key).replace(/^\/+/, '')}`;
+  }
+  const raw = String(row.featured_image || '').trim();
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      const src = parsed?.src || parsed?.url || '';
+      if (src) return String(src);
+    } catch {
+      if (raw.startsWith('http') || raw.startsWith('/')) return raw;
+    }
+  }
+  // Fallback: first inline image in PortableText content
+  try {
+    const blocks = JSON.parse(String(row.content || '[]'));
+    if (Array.isArray(blocks)) {
+      for (const b of blocks) {
+        if (b && b._type === 'image' && (b.src || b.url)) {
+          return String(b.src || b.url);
+        }
+      }
+    }
+  } catch {}
+  return '';
+}
+
+function extractShortSummary(row: any, maxLen = 180): string {
+  const excerpt = String(row.excerpt || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  if (excerpt) {
+    return excerpt.length > maxLen ? `${excerpt.slice(0, maxLen).replace(/\s+\S*$/, '')}...` : excerpt;
+  }
+  let plain = '';
+  const rawContent = String(row.content || '');
+  try {
+    const blocks = JSON.parse(rawContent);
+    if (Array.isArray(blocks)) {
+      plain = blocks
+        .filter((b: any) => b && Array.isArray(b.children))
+        .map((b: any) => b.children.map((c: any) => String(c?.text || '')).join(''))
+        .join(' ');
+    }
+  } catch {
+    plain = rawContent.replace(/<[^>]+>/g, ' ');
+  }
+  plain = plain.replace(/\s+/g, ' ').trim();
+  if (!plain) return '';
+  return plain.length > maxLen ? `${plain.slice(0, maxLen).replace(/\s+\S*$/, '')}...` : plain;
+}
+
+let newsOptions: Array<{
+  id: string;
+  title: string;
+  slug: string;
+  image_url: string;
+  short_summary: string;
+  article_url: string;
+}> = [];
+
+try {
+  const e = env as any;
+  const res = await e.DB.prepare(
+    `SELECT p.id, p.title, p.slug, p.excerpt, p.content, p.featured_image, p.published_at, p.created_at,
+            m.storage_key AS media_storage_key
+     FROM ec_posts p
+     LEFT JOIN media m ON m.id = p.featured_image
+     WHERE p.deleted_at IS NULL
+     ORDER BY COALESCE(p.published_at, p.created_at) DESC
+     LIMIT 60`
+  ).all();
+
+  newsOptions = (res?.results || []).map((row: any) => {
+    const dateStr = String(row.published_at || row.created_at || '').slice(0, 10);
+    const [yr, mo, dy] = dateStr.split('-');
+    const slugVal = String(row.slug || '');
+    const articleUrl = yr && mo && dy && slugVal ? `/${yr}/${mo}/${dy}/${slugVal}` : `/posts/${slugVal}`;
+    return {
+      id: String(row.id),
+      title: String(row.title || ''),
+      slug: slugVal,
+      image_url: extractImageFromRow(row),
+      short_summary: extractShortSummary(row),
+      article_url: articleUrl,
+    };
+  });
+} catch {}
 ---
 
 <NewsroomLayout title="Web Stories (AMP)" activeNav="stories">
   <div class="stories-admin-grid">
     <form id="story-form" class="cms-panel" style="display:grid; gap:14px;">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-        <h2 id="story-form-title" style="margin:0; font-size:18px;">नई Web Story बनाएं</h2>
+        <h2 id="story-form-title" style="margin:0; font-size:17px;">नई Web Story बनाएं</h2>
         <button type="button" id="story-reset-btn" class="cms-btn" style="display:none;">+ नई स्टोरी</button>
       </div>
       <input type="hidden" id="story-id" value="" />
 
+      <div class="autofill-box">
+        <label class="cms-label" for="news-autofill-select" style="margin-bottom:6px;">
+          खबर चुनकर ऑटो-भरें (Quick Fill from News)
+        </label>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <select id="news-autofill-select" class="cms-select" style="flex:1; min-width:220px;">
+            <option value="">-- किसी खबर को चुनें --</option>
+            {newsOptions.map((n) => (
+              <option value={n.id}>{n.title}</option>
+            ))}
+          </select>
+          <button type="button" id="autofill-story-btn" class="cms-btn cms-btn-primary">स्टोरी भरें</button>
+          <button type="button" id="append-news-slide-btn" class="cms-btn">+ स्लाइड जोड़ें</button>
+        </div>
+        <p class="autofill-hint">खबर चुनते ही उसका शीर्षक, मुख्य चित्र और संक्षिप्त सार अपने आप स्टोरी में भर जाएगा।</p>
+      </div>
+
       <div>
         <label class="cms-label" for="story-title">स्टोरी शीर्षक (Title) *</label>
-        <input id="story-title" class="cms-input" required placeholder="e.g. बीकानेर में आज की 5 बड़ी खबरें" />
+        <input id="story-title" class="cms-input" required placeholder="e.g. बीकानेर में आज की बड़ी खबर" />
       </div>
 
       <div class="grid-2">
@@ -35,45 +141,48 @@ const stories = await getAllWebStoriesAdmin(50);
       </div>
 
       <div>
-        <label class="cms-label" for="story-poster">Poster Image URL (3:4 Portrait या पहली स्लाइड)</label>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <label class="cms-label" for="story-poster">Poster Image URL (3:4 Portrait या खबर का चित्र)</label>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
           <input id="story-poster" class="cms-input" style="flex:1; min-width:200px;" placeholder="/_emdash/api/media/file/..." />
           <button type="button" id="pick-poster-btn" class="cms-btn">लाइब्रेरी से चुनें</button>
         </div>
+        <div id="poster-preview-wrap" style="margin-top:8px; display:none;">
+          <img id="poster-preview-img" src="" alt="Poster preview" style="width:68px; height:90px; object-fit:cover; border-radius:8px; border:1px solid var(--cms-border);" />
+        </div>
       </div>
 
-      <div style="border-top:1px solid var(--border-hairline); padding-top:12px; display:grid; gap:10px;">
+      <div style="border-top:1px solid var(--cms-border); padding-top:12px; display:grid; gap:10px;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <strong style="font-size:14px;">स्लाइड्स (Slides)</strong>
-          <button type="button" id="add-slide-btn" class="cms-btn">+ स्लाइड जोड़ें</button>
+          <button type="button" id="add-slide-btn" class="cms-btn">+ खाली स्लाइड</button>
         </div>
         <div id="slides-container" style="display:grid; gap:12px;"></div>
       </div>
 
       <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
         <button type="submit" class="cms-btn cms-btn-primary">Web Story सहेजें</button>
-        <span id="story-msg" style="font-weight:700; color:#15803d;"></span>
+        <span id="story-msg" style="font-weight:700; color:var(--cms-pub-fg, #15803d);"></span>
       </div>
     </form>
 
     <section class="cms-panel" style="display:grid; gap:12px; align-content:start;">
       <div style="display:flex; justify-content:space-between; align-items:center;">
-        <h2 style="margin:0; font-size:18px;">प्रकाशित एवं ड्राफ्ट Stories ({stories.length})</h2>
+        <h2 style="margin:0; font-size:17px;">प्रकाशित एवं ड्राफ्ट Stories ({stories.length})</h2>
         <a href="/web-stories" target="_blank" rel="noopener noreferrer" class="cms-btn">लाइव पेज देखें →</a>
       </div>
       {stories.length === 0 ? (
-        <p style="margin:0; color:var(--ink-muted); font-size:13px;">अभी कोई Web Story नहीं बनी है।</p>
+        <p style="margin:0; color:var(--cms-ink-subtle); font-size:13px;">अभी कोई Web Story नहीं बनी है।</p>
       ) : (
         <div style="display:grid; gap:10px;">
           {stories.map((s) => (
             <div class="story-row" data-story={JSON.stringify(s)}>
               <div style="display:flex; gap:10px; align-items:center;">
                 {s.poster_url && (
-                  <img src={s.poster_url} alt={s.title} style="width:44px; height:58px; object-fit:cover; border-radius:6px; border:1px solid #e5e7eb;" />
+                  <img src={s.poster_url} alt={s.title} style="width:44px; height:58px; object-fit:cover; border-radius:6px; border:1px solid var(--cms-border);" />
                 )}
                 <div>
                   <strong style="display:block; font-size:14px;">{s.title}</strong>
-                  <span style="font-size:12px; color:#6b7280;">
+                  <span style="font-size:12px; color:var(--cms-ink-subtle);">
                     {s.slides.length} slides • {s.status} • <a href={`/web-stories/${s.slug}`} target="_blank" rel="noopener noreferrer">/web-stories/{s.slug}</a>
                   </span>
                 </div>
@@ -91,7 +200,7 @@ const stories = await getAllWebStoriesAdmin(50);
   <MediaPickerModal />
 </NewsroomLayout>
 
-<script is:inline>
+<script is:inline define:vars={{ newsOptions }}>
   (function () {
     const slidesContainer = document.getElementById('slides-container');
     const addSlideBtn = document.getElementById('add-slide-btn');
@@ -99,34 +208,62 @@ const stories = await getAllWebStoriesAdmin(50);
     const storyMsg = document.getElementById('story-msg');
     const resetBtn = document.getElementById('story-reset-btn');
     const formTitle = document.getElementById('story-form-title');
+    const newsSelect = document.getElementById('news-autofill-select');
+    const autofillBtn = document.getElementById('autofill-story-btn');
+    const appendSlideBtn = document.getElementById('append-news-slide-btn');
+    const posterInput = document.getElementById('story-poster');
+    const posterPreviewWrap = document.getElementById('poster-preview-wrap');
+    const posterPreviewImg = document.getElementById('poster-preview-img');
+    const newsById = new Map((newsOptions || []).map((n) => [String(n.id), n]));
     let activeImageTarget = null;
+
+    function syncPosterPreview() {
+      const val = (posterInput?.value || '').trim();
+      if (val && posterPreviewWrap && posterPreviewImg) {
+        posterPreviewImg.src = val;
+        posterPreviewWrap.style.display = 'block';
+      } else if (posterPreviewWrap) {
+        posterPreviewWrap.style.display = 'none';
+      }
+    }
+
+    posterInput?.addEventListener('input', syncPosterPreview);
 
     function openPickerFor(inputEl) {
       activeImageTarget = inputEl;
       if (window.openMediaPicker) {
         window.openMediaPicker((item) => {
-          if (activeImageTarget && item?.url) {
-            activeImageTarget.value = item.url;
+          const url = item?.src || item?.url || '';
+          if (activeImageTarget && url) {
+            activeImageTarget.value = url;
+            if (activeImageTarget === posterInput) syncPosterPreview();
+            const slideImgPreview = activeImageTarget.closest('.slide-card')?.querySelector('.slide-thumb');
+            if (slideImgPreview) {
+              slideImgPreview.src = url;
+              slideImgPreview.style.display = 'block';
+            }
           }
         });
       }
     }
 
     document.getElementById('pick-poster-btn')?.addEventListener('click', () => {
-      openPickerFor(document.getElementById('story-poster'));
+      openPickerFor(posterInput);
     });
 
     function createSlideCard(slide = {}) {
       const idx = slidesContainer.children.length + 1;
       const card = document.createElement('div');
       card.className = 'slide-card';
+      const imgUrl = slide.image_url || '';
       card.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <strong class="slide-num" style="font-size:13px;">Slide ${idx}</strong>
           <button type="button" class="cms-btn cms-btn-danger rm-slide-btn" style="padding:3px 8px; font-size:11px;">हटाएं</button>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <input class="cms-input s-img" style="flex:1; min-width:180px;" placeholder="Slide Image URL *" value="${(slide.image_url || '').replace(/"/g, '&quot;')}" required />
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <img class="slide-thumb" src="${imgUrl.replace(/"/g, '&quot;')}" alt="" style="width:40px; height:40px; object-fit:cover; border-radius:6px; border:1px solid var(--cms-border); display:${imgUrl ? 'block' : 'none'};" />
+          <input class="cms-input s-img" style="flex:1; min-width:180px;" placeholder="Slide Image URL *" value="${imgUrl.replace(/"/g, '&quot;')}" required />
           <button type="button" class="cms-btn s-pick-btn">लाइब्रेरी</button>
         </div>
         <input class="cms-input s-head" placeholder="स्लाइड शीर्षक (Heading)" value="${(slide.heading || '').replace(/"/g, '&quot;')}" />
@@ -136,8 +273,17 @@ const stories = await getAllWebStoriesAdmin(50);
           <input class="cms-input s-cta-url" placeholder="लिंक URL (e.g. /2026/...)" value="${(slide.cta_url || '').replace(/"/g, '&quot;')}" />
         </div>
       `;
+      const imgInput = card.querySelector('.s-img');
+      const thumbEl = card.querySelector('.slide-thumb');
+      imgInput?.addEventListener('input', () => {
+        const val = imgInput.value.trim();
+        if (thumbEl) {
+          thumbEl.src = val;
+          thumbEl.style.display = val ? 'block' : 'none';
+        }
+      });
       card.querySelector('.s-pick-btn')?.addEventListener('click', () => {
-        openPickerFor(card.querySelector('.s-img'));
+        openPickerFor(imgInput);
       });
       card.querySelector('.rm-slide-btn')?.addEventListener('click', () => {
         if (slidesContainer.children.length <= 1) return;
@@ -150,6 +296,66 @@ const stories = await getAllWebStoriesAdmin(50);
       slidesContainer.appendChild(card);
     }
 
+    function fillFromSelectedNews(mode) {
+      const id = newsSelect?.value;
+      const item = newsById.get(String(id || ''));
+      if (!item) return;
+
+      const slidePayload = {
+        image_url: item.image_url || '',
+        heading: item.title || '',
+        text: item.short_summary || '',
+        cta_text: 'पूरी खबर पढ़ें',
+        cta_url: item.article_url || '',
+      };
+
+      if (mode === 'replace') {
+        document.getElementById('story-title').value = item.title || '';
+        document.getElementById('story-slug').value = item.slug || '';
+        if (item.image_url) {
+          posterInput.value = item.image_url;
+          syncPosterPreview();
+        }
+        slidesContainer.innerHTML = '';
+        createSlideCard(slidePayload);
+      } else {
+        // Append slide (or fill first empty slide)
+        const firstCard = slidesContainer.children[0];
+        const firstEmpty =
+          slidesContainer.children.length === 1 &&
+          firstCard &&
+          !firstCard.querySelector('.s-img')?.value.trim() &&
+          !firstCard.querySelector('.s-head')?.value.trim();
+        if (firstEmpty) {
+          slidesContainer.innerHTML = '';
+        }
+        createSlideCard(slidePayload);
+        if (!document.getElementById('story-title').value.trim()) {
+          document.getElementById('story-title').value = item.title || '';
+        }
+        if (!posterInput.value.trim() && item.image_url) {
+          posterInput.value = item.image_url;
+          syncPosterPreview();
+        }
+      }
+      if (storyMsg) {
+        storyMsg.textContent = 'खबर से जानकारी भर दी गई — आप सीधे Save कर सकते हैं!';
+      }
+    }
+
+    // Auto-fill immediately when picking a news item on a blank form
+    newsSelect?.addEventListener('change', () => {
+      if (!newsSelect.value) return;
+      const isBlank =
+        !document.getElementById('story-id').value &&
+        !document.getElementById('story-title').value.trim();
+      if (isBlank) {
+        fillFromSelectedNews('replace');
+      }
+    });
+    autofillBtn?.addEventListener('click', () => fillFromSelectedNews('replace'));
+    appendSlideBtn?.addEventListener('click', () => fillFromSelectedNews('append'));
+
     addSlideBtn?.addEventListener('click', () => createSlideCard());
     createSlideCard();
 
@@ -157,8 +363,10 @@ const stories = await getAllWebStoriesAdmin(50);
       document.getElementById('story-id').value = '';
       document.getElementById('story-title').value = '';
       document.getElementById('story-slug').value = '';
-      document.getElementById('story-poster').value = '';
+      posterInput.value = '';
+      syncPosterPreview();
       document.getElementById('story-status').value = 'published';
+      if (newsSelect) newsSelect.value = '';
       slidesContainer.innerHTML = '';
       createSlideCard();
       if (formTitle) formTitle.textContent = 'नई Web Story बनाएं';
@@ -174,7 +382,8 @@ const stories = await getAllWebStoriesAdmin(50);
         document.getElementById('story-id').value = s.id;
         document.getElementById('story-title').value = s.title;
         document.getElementById('story-slug').value = s.slug;
-        document.getElementById('story-poster').value = s.poster_url;
+        posterInput.value = s.poster_url || '';
+        syncPosterPreview();
         document.getElementById('story-status').value = s.status;
         slidesContainer.innerHTML = '';
         (s.slides || []).forEach((sl) => createSlideCard(sl));
@@ -217,7 +426,7 @@ const stories = await getAllWebStoriesAdmin(50);
           id: document.getElementById('story-id').value.trim() || undefined,
           title: document.getElementById('story-title').value.trim(),
           slug: document.getElementById('story-slug').value.trim(),
-          poster_url: document.getElementById('story-poster').value.trim(),
+          poster_url: posterInput.value.trim(),
           status: document.getElementById('story-status').value,
           slides,
         }),
@@ -240,18 +449,30 @@ const stories = await getAllWebStoriesAdmin(50);
     gap: 20px;
     align-items: start;
   }
+  .autofill-box {
+    background: var(--cms-accent-soft, #eef2ff);
+    border: 1px solid var(--cms-border-strong, #cbd5e1);
+    border-radius: var(--cms-radius-md, 8px);
+    padding: 12px 14px;
+  }
+  .autofill-hint {
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: var(--cms-ink-muted);
+  }
   .slide-card {
-    border: 1px solid var(--border-hairline, #e5e7eb);
-    border-radius: 8px;
+    border: 1px solid var(--cms-border, #e2e8f0);
+    border-radius: var(--cms-radius-md, 8px);
     padding: 12px;
-    background: #fafafa;
+    background: var(--cms-surface-subtle, #f8fafc);
     display: grid;
     gap: 8px;
   }
   .story-row {
-    border: 1px solid var(--border-hairline, #e5e7eb);
-    border-radius: 8px;
+    border: 1px solid var(--cms-border, #e2e8f0);
+    border-radius: var(--cms-radius-md, 8px);
     padding: 10px 12px;
+    background: var(--cms-surface, #ffffff);
     display: flex;
     justify-content: space-between;
     align-items: center;
