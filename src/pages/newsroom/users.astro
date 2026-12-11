@@ -4,6 +4,7 @@ import MediaPickerModal from '../../components/MediaPickerModal.astro';
 import { env } from 'cloudflare:workers';
 import { requireNewsroomAuth } from '../../lib/newsroomAuth';
 import { ensureRolesAndAuthorsSchema, getAllBylines } from '../../lib/authors';
+import { getCmsI18n } from '../../lib/cmsI18n';
 
 const auth = await requireNewsroomAuth(Astro.request, ['admin']);
 if (!auth) {
@@ -12,6 +13,8 @@ if (!auth) {
 if (auth.forbidden) {
   return Astro.redirect('/newsroom');
 }
+
+const t = getCmsI18n();
 
 const e = env as any;
 let users: any[] = [];

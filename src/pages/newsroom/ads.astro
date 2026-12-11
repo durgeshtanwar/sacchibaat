@@ -2,7 +2,15 @@
 import NewsroomLayout from '../../layouts/NewsroomLayout.astro';
 import MediaPickerModal from '../../components/MediaPickerModal.astro';
 import { env } from 'cloudflare:workers';
+import { isModuleEnabled } from '../../config/cms.config';
+import { requireNewsroomAuth } from '../../lib/newsroomAuth';
 import { NEWSROOM_CONFIG } from '../../../newsroom.config';
+
+if (!isModuleEnabled('ads')) return new Response(null, { status: 404 });
+
+const auth = await requireNewsroomAuth(Astro.request, ['admin', 'editor']);
+if (!auth) return Astro.redirect('/sign-in?next=%2Fnewsroom%2Fads');
+if (auth.forbidden) return Astro.redirect('/newsroom');
 
 const e = env as any;
 let ads: any[] = [];

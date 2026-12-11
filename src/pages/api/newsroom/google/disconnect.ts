@@ -1,10 +1,10 @@
 import type { APIRoute } from 'astro';
-import { requireNewsroomAuth, jsonResponse } from '../../../../lib/newsroomAuth';
+import { requireNewsroomRole, jsonResponse } from '../../../../lib/newsroomAuth';
 import { disconnectGoogleOAuth } from '../../../../lib/googleKit';
 
 export const POST: APIRoute = async ({ request }) => {
-  const user = await requireNewsroomAuth(request);
-  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  const { errorResponse } = await requireNewsroomRole(request, ['admin']);
+  if (errorResponse) return errorResponse;
 
   await disconnectGoogleOAuth();
   return jsonResponse({ ok: true });

@@ -1,37 +1,63 @@
 ---
 import { getNewsroomSettings } from '../lib/newsroomSettings';
 import { requireNewsroomAuth } from '../lib/newsroomAuth';
+import { CMS_CONFIG, isModuleEnabled, type CmsModule } from '../config/cms.config';
+import { getCmsI18n } from '../lib/cmsI18n';
 import '../styles/tokens.css';
 
 interface Props {
   title: string;
-  activeNav: 'articles' | 'compose' | 'desks' | 'media' | 'ads' | 'menus' | 'social' | 'stories' | 'google' | 'users' | 'settings';
+  activeNav:
+    | 'articles'
+    | 'compose'
+    | 'desks'
+    | 'pages'
+    | 'blocks'
+    | 'forms'
+    | 'media'
+    | 'ads'
+    | 'menus'
+    | 'social'
+    | 'stories'
+    | 'google'
+    | 'users'
+    | 'settings';
 }
 
 const { title, activeNav } = Astro.props;
 const settings = await getNewsroomSettings();
 const auth = await requireNewsroomAuth(Astro.request);
 const role = auth?.role ?? 'admin';
+const t = getCmsI18n();
 
-const allNavLinks = [
-  { key: 'articles', label: 'खबरें (Articles)', href: '/newsroom', roles: ['admin', 'editor', 'author', 'contributor'] },
-  { key: 'compose', label: 'नई खबर लिखें', href: '/newsroom/articles/new', roles: ['admin', 'editor', 'author', 'contributor'] },
-  { key: 'desks', label: 'श्रेणियां (Categories)', href: '/newsroom/desks', roles: ['admin', 'editor'] },
-  { key: 'stories', label: 'Web Stories', href: '/newsroom/stories', roles: ['admin', 'editor'] },
-  { key: 'media', label: 'मीडिया लाइब्रेरी', href: '/newsroom/media', roles: ['admin', 'editor', 'author', 'contributor'] },
-  { key: 'ads', label: 'विज्ञापन (Ads)', href: '/newsroom/ads', roles: ['admin'] },
-  { key: 'menus', label: 'नेविगेशन मेनू', href: '/newsroom/menus', roles: ['admin'] },
-  { key: 'social', label: 'सोशल लिंक', href: '/newsroom/social', roles: ['admin'] },
-  { key: 'google', label: 'Google Kit', href: '/newsroom/google', roles: ['admin'] },
-  { key: 'users', label: 'टीम और लेखक (Users)', href: '/newsroom/users', roles: ['admin'] },
-  { key: 'settings', label: 'वेबसाइट सेटिंग्स', href: '/newsroom/settings', roles: ['admin'] },
+const allNavLinks: Array<{
+  key: Props['activeNav'];
+  label: string;
+  href: string;
+  roles: string[];
+  module: CmsModule;
+}> = [
+  { key: 'articles', label: CMS_CONFIG.labels.posts, href: '/newsroom', roles: ['admin', 'editor', 'author', 'contributor'], module: 'articles' },
+  { key: 'compose', label: CMS_CONFIG.labels.newPost, href: '/newsroom/articles/new', roles: ['admin', 'editor', 'author', 'contributor'], module: 'articles' },
+  { key: 'desks', label: CMS_CONFIG.labels.categories, href: '/newsroom/desks', roles: ['admin', 'editor'], module: 'desks' },
+  { key: 'pages', label: t.nav.pages, href: '/newsroom/pages', roles: ['admin', 'editor'], module: 'pages' },
+  { key: 'blocks', label: t.nav.blocks, href: '/newsroom/blocks', roles: ['admin', 'editor'], module: 'blocks' },
+  { key: 'forms', label: t.nav.forms, href: '/newsroom/forms', roles: ['admin', 'editor'], module: 'forms' },
+  { key: 'stories', label: t.nav.stories, href: '/newsroom/stories', roles: ['admin', 'editor'], module: 'stories' },
+  { key: 'media', label: t.nav.media, href: '/newsroom/media', roles: ['admin', 'editor', 'author', 'contributor'], module: 'media' },
+  { key: 'ads', label: t.nav.ads, href: '/newsroom/ads', roles: ['admin', 'editor'], module: 'ads' },
+  { key: 'menus', label: t.nav.menus, href: '/newsroom/menus', roles: ['admin'], module: 'menus' },
+  { key: 'social', label: t.nav.social, href: '/newsroom/social', roles: ['admin', 'editor'], module: 'social' },
+  { key: 'google', label: t.nav.google, href: '/newsroom/google', roles: ['admin'], module: 'google' },
+  { key: 'users', label: t.nav.users, href: '/newsroom/users', roles: ['admin'], module: 'users' },
+  { key: 'settings', label: t.nav.settings, href: '/newsroom/settings', roles: ['admin'], module: 'settings' },
 ];
 
-const navLinks = allNavLinks.filter((item) => item.roles.includes(role));
+const navLinks = allNavLinks.filter((item) => item.roles.includes(role) && isModuleEnabled(item.module));
 ---
 
 <!doctype html>
-<html lang="hi">
+<html lang={CMS_CONFIG.locale}>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -61,7 +87,7 @@ const navLinks = allNavLinks.filter((item) => item.roles.includes(role));
         <div class="cms-brand">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
             <strong>{settings.site_name}</strong>
-            <button type="button" id="cms-sidebar-close" class="cms-mobile-close" aria-label="मेनू बंद करें">✕</button>
+            <button type="button" id="cms-sidebar-close" class="cms-mobile-close" aria-label={t.nav.closeMenu}>✕</button>
           </div>
           <span>TectraCMS • {role.toUpperCase()}</span>
         </div>
@@ -77,28 +103,28 @@ const navLinks = allNavLinks.filter((item) => item.roles.includes(role));
           </ul>
         </nav>
         <div class="cms-sidebar-foot">
-          <a href="/">लाइव साइट देखें →</a>
-          <button type="button" class="cms-logout-link newsroom-logout-btn">लॉगआउट (Logout)</button>
+          <a href="/">{t.nav.viewLiveSite}</a>
+          <button type="button" class="cms-logout-link newsroom-logout-btn">{t.nav.logout}</button>
         </div>
       </aside>
 
       <div class="cms-workspace">
         <header class="cms-topbar">
           <div class="cms-topbar-left">
-            <button type="button" id="cms-mobile-menu-btn" class="cms-mobile-menu-btn" aria-label="मेनू खोलें" aria-expanded="false">
+            <button type="button" id="cms-mobile-menu-btn" class="cms-mobile-menu-btn" aria-label={t.nav.openMenu} aria-expanded="false">
               ☰
             </button>
             <h1>{title}</h1>
           </div>
           <div class="cms-topbar-actions">
-            {activeNav !== 'compose' && (
-              <a href="/newsroom/articles/new" class="cms-btn cms-btn-primary">+ नई खबर जोड़ें</a>
+            {activeNav !== 'compose' && isModuleEnabled('articles') && (
+              <a href="/newsroom/articles/new" class="cms-btn cms-btn-primary">+ {CMS_CONFIG.labels.newPost}</a>
             )}
             <button type="button" id="cms-theme-toggle" class="cms-btn cms-theme-btn" aria-label="Toggle Dark Mode" title="Dark / Light Mode">
               <span id="cms-theme-icon">🌙</span>
             </button>
-            <a href="/" class="cms-btn cms-live-btn">लाइव साइट</a>
-            <button type="button" class="cms-btn cms-btn-danger newsroom-logout-btn">लॉगआउट</button>
+            <a href="/" class="cms-btn cms-live-btn">{t.nav.liveSiteShort}</a>
+            <button type="button" class="cms-btn cms-btn-danger newsroom-logout-btn">{t.nav.logoutShort}</button>
           </div>
         </header>
         <main class="cms-content">

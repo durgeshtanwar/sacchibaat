@@ -1,10 +1,10 @@
 import type { APIRoute } from 'astro';
-import { requireNewsroomAuth, jsonResponse } from '../../../../lib/newsroomAuth';
+import { requireNewsroomRole, jsonResponse } from '../../../../lib/newsroomAuth';
 import { fetchGoogleKitReport } from '../../../../lib/googleKit';
 
 export const GET: APIRoute = async ({ request }) => {
-  const user = await requireNewsroomAuth(request);
-  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  const { errorResponse } = await requireNewsroomRole(request, ['admin']);
+  if (errorResponse) return errorResponse;
 
   const url = new URL(request.url);
   const daysParam = url.searchParams.get('days');

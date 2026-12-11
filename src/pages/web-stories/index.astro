@@ -1,7 +1,12 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { isModuleEnabled } from '../../config/cms.config';
 import { getNewsroomSettings } from '../../lib/newsroomSettings';
 import { getPublishedWebStories } from '../../lib/webStories';
+
+if (!isModuleEnabled('stories')) {
+  return new Response(null, { status: 404 });
+}
 
 const [settings, stories] = await Promise.all([
   getNewsroomSettings(),

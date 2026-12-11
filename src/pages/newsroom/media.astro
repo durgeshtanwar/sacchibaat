@@ -1,7 +1,14 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { env } from 'cloudflare:workers';
-import { NEWSROOM_CONFIG } from '../../../newsroom.config';
+import { requireNewsroomAuth } from '../../lib/newsroomAuth';
+import { CMS_CONFIG, isModuleEnabled } from '../../config/cms.config';
+import { getCmsI18n } from '../../lib/cmsI18n';
+
+const auth = await requireNewsroomAuth(Astro.request);
+if (!auth) return Astro.redirect('/sign-in?next=%2Fnewsroom%2Fmedia');
+
+const t = getCmsI18n();
 
 const e = env as any;
 let items: any[] = [];
@@ -17,24 +24,24 @@ try {
 }
 ---
 
-<BaseLayout title={`Media Library | ${NEWSROOM_CONFIG.siteName}`}>
+<BaseLayout title={`${t.adminTitles.media} | ${CMS_CONFIG.siteName}`}>
   <section class="container media-admin">
     <div class="media-top">
       <div>
         <span class="badge-desk">R2 Media Library</span>
-        <h1>{NEWSROOM_CONFIG.siteName} — Media Library</h1>
+        <h1>{CMS_CONFIG.siteName} — {t.mediaPage.heading}</h1>
         <p>Browse uploaded R2 images, upload new WebP-compressed photos, or copy image URLs.</p>
       </div>
       <div style="display:flex; gap:8px;">
-        <a href="/newsroom" class="back-btn">← Newsroom Hub</a>
-        <a href="/newsroom/ads" class="back-btn">Ad Inserter</a>
+        <a href="/newsroom" class="back-btn">← CMS Hub</a>
+        {isModuleEnabled('ads') && <a href="/newsroom/ads" class="back-btn">Ad Inserter</a>}
       </div>
     </div>
 
     <div class="media-toolbar">
-      <input id="media-search" type="search" placeholder="Search by filename or path..." />
+      <input id="media-search" type="search" placeholder={t.mediaPage.searchPlaceholder} />
       <label class="upload-btn">
-        <span>+ Upload New Image (Auto WebP)</span>
+        <span>+ {t.mediaPage.uploadBtn} (Auto WebP)</span>
         <input id="media-upload" type="file" accept="image/*" hidden />
       </label>
     </div>

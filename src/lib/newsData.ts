@@ -110,12 +110,14 @@ export interface Article {
   is_breaking: boolean;
   is_featured: boolean;
   desk_slug: string;
+  desk_name?: string;
   desk_name_hi: string;
   tags: { name: string; slug: string }[];
   author_name: string;
   author_slug: string;
   featured_image_url: string;
   featured_image_alt: string;
+  featured_image_caption?: string;
 }
 
 export const CANONICAL_DESKS: Desk[] = [

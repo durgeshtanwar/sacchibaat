@@ -1,0 +1,47 @@
+---
+import type { CmsBlockRecord } from '../../lib/headlessCms';
+
+interface Props {
+  block: CmsBlockRecord;
+}
+
+const { block } = Astro.props;
+const faqLd = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: block.items.map((it) => ({
+    '@type': 'Question',
+    name: it.title,
+    acceptedAnswer: {
+      '@type': 'Answer',
+      text: it.body,
+    },
+  })),
+});
+---
+
+{block.items.length > 0 && (
+  <section class="tectra-block tectra-faq" aria-label={block.title}>
+    <h2>{block.title}</h2>
+    <div class="tectra-faq-list">
+      {block.items.map((item) => (
+        <details class="tectra-faq-item">
+          <summary>{item.title}</summary>
+          {item.body && <div class="tectra-faq-ans">{item.body}</div>}
+        </details>
+      ))}
+    </div>
+    <script type="application/ld+json" set:html={faqLd} />
+  </section>
+)}
+
+<style>
+  .tectra-faq { margin: 28px 0; display: grid; gap: 14px; }
+  .tectra-faq h2 { margin: 0; font-size: 1.5rem; }
+  .tectra-faq-list { display: grid; gap: 10px; }
+  .tectra-faq-item {
+    border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; padding: 12px 16px;
+  }
+  .tectra-faq-item summary { font-weight: 700; cursor: pointer; list-style: none; }
+  .tectra-faq-ans { margin-top: 10px; color: #475569; line-height: 1.65; }
+</style>

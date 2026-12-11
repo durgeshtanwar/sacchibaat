@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
-import { requireNewsroomAuth, jsonResponse } from '../../../lib/newsroomAuth';
+import { requireNewsroomRole, jsonResponse } from '../../../lib/newsroomAuth';
 import { NEWSROOM_CONFIG } from '../../../../newsroom.config';
 
 async function ensurePrimaryMenuId(db: any): Promise<string> {
@@ -44,8 +44,8 @@ async function seedDefaultMenuItems(db: any, menuId: string) {
 }
 
 export const GET: APIRoute = async ({ request }) => {
-  const user = await requireNewsroomAuth(request);
-  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  const { errorResponse } = await requireNewsroomRole(request, ['admin']);
+  if (errorResponse) return errorResponse;
 
   try {
     const db = (env as any).DB;
@@ -79,8 +79,8 @@ export const GET: APIRoute = async ({ request }) => {
 };
 
 export const POST: APIRoute = async ({ request }) => {
-  const user = await requireNewsroomAuth(request);
-  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  const { errorResponse } = await requireNewsroomRole(request, ['admin']);
+  if (errorResponse) return errorResponse;
 
   try {
     const body = await request.json();
@@ -139,8 +139,8 @@ export const POST: APIRoute = async ({ request }) => {
 };
 
 export const PATCH: APIRoute = async ({ request }) => {
-  const user = await requireNewsroomAuth(request);
-  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  const { errorResponse } = await requireNewsroomRole(request, ['admin']);
+  if (errorResponse) return errorResponse;
 
   try {
     const body = await request.json();
@@ -203,8 +203,8 @@ export const PATCH: APIRoute = async ({ request }) => {
 };
 
 export const DELETE: APIRoute = async ({ request }) => {
-  const user = await requireNewsroomAuth(request);
-  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  const { errorResponse } = await requireNewsroomRole(request, ['admin']);
+  if (errorResponse) return errorResponse;
 
   try {
     const { id } = await request.json();

@@ -1,0 +1,45 @@
+---
+import type { CmsBlockRecord } from '../../lib/headlessCms';
+
+interface Props {
+  block: CmsBlockRecord;
+}
+
+const { block } = Astro.props;
+---
+
+{block.items.length > 0 && (
+  <section class="tectra-block tectra-grid-sec" aria-label={block.title}>
+    <h2>{block.title}</h2>
+    <div class="tectra-card-grid">
+      {block.items.map((item) => (
+        <article class="tectra-grid-card">
+          {item.media_url && <img src={item.media_url} alt={item.title} loading="lazy" />}
+          <div class="tectra-grid-body">
+            {item.subtitle && <span class="tectra-grid-sub">{item.subtitle}</span>}
+            <h3>{item.title}</h3>
+            {item.body && <p>{item.body}</p>}
+            {item.cta_label && item.cta_url && (
+              <a href={item.cta_url} class="tectra-grid-cta">{item.cta_label} →</a>
+            )}
+          </div>
+        </article>
+      ))}
+    </div>
+  </section>
+)}
+
+<style>
+  .tectra-grid-sec { margin: 28px 0; display: grid; gap: 16px; }
+  .tectra-grid-sec h2 { margin: 0; font-size: 1.5rem; }
+  .tectra-card-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .tectra-grid-card {
+    border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: #fff; display: grid;
+  }
+  .tectra-grid-card img { width: 100%; height: 180px; object-fit: cover; display: block; }
+  .tectra-grid-body { padding: 16px; display: grid; gap: 8px; }
+  .tectra-grid-sub { font-size: 12px; font-weight: 700; color: #4f46e5; }
+  .tectra-grid-body h3 { margin: 0; font-size: 1.1rem; }
+  .tectra-grid-body p { margin: 0; font-size: 14px; color: #475569; line-height: 1.55; }
+  .tectra-grid-cta { font-size: 14px; font-weight: 700; color: #4f46e5; text-decoration: none; }
+</style>

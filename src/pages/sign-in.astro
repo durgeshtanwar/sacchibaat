@@ -2,7 +2,11 @@
 import { env } from 'cloudflare:workers';
 import { getBetterAuth } from '../lib/betterAuth';
 import { getNewsroomSettings } from '../lib/newsroomSettings';
+import { CMS_CONFIG } from '../config/cms.config';
+import { getCmsI18n } from '../lib/cmsI18n';
 import '../styles/tokens.css';
+
+const t = getCmsI18n();
 
 const nextPath = Astro.url.searchParams.get('next') || '/newsroom';
 
@@ -23,12 +27,12 @@ const settings = await getNewsroomSettings();
 ---
 
 <!doctype html>
-<html lang="hi">
+<html lang={CMS_CONFIG.locale}>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
-    <title>{hasAnyUser ? 'Sign In' : 'Setup Admin'} | {settings.site_name} • TectraCMS</title>
+    <title>{hasAnyUser ? t.auth.signInTitle : 'Setup Admin'} | {settings.site_name} • TectraCMS</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -44,22 +48,20 @@ const settings = await getNewsroomSettings();
           <span class="tectra-pill">TectraCMS</span>
           <h1>{settings.site_name}</h1>
           <p>
-            {hasAnyUser
-              ? 'अपने संपादकीय डैशबोर्ड में प्रवेश करने के लिए लॉगिन करें।'
-              : 'पहला एडमिन अकाउंट बनाने के लिए विवरण दर्ज करें।'}
+            {hasAnyUser ? t.auth.signInSubtitle : (CMS_CONFIG.locale === 'en' ? 'Enter details to create the first admin account.' : 'पहला एडमिन अकाउंट बनाने के लिए विवरण दर्ज करें।')}
           </p>
         </div>
 
-        <form id="auth-form" class="tectra-form" data-mode={hasAnyUser ? 'signin' : 'signup'} data-next={nextPath}>
+        <form id="auth-form" class="tectra-form" data-mode={hasAnyUser ? 'signin' : 'signup'} data-next={nextPath} data-signing-in={t.auth.signingIn} data-invalid-creds={t.auth.invalidCreds}>
           {!hasAnyUser && (
             <div class="tectra-field">
-              <label for="auth-name">पूरा नाम (Full Name)</label>
+              <label for="auth-name">{CMS_CONFIG.locale === 'en' ? 'Full Name' : 'पूरा नाम (Full Name)'}</label>
               <input id="auth-name" type="text" name="name" required placeholder="Editor Name" />
             </div>
           )}
 
           <div class="tectra-field">
-            <label for="auth-email">ईमेल (Email)</label>
+            <label for="auth-email">{t.auth.emailLabel}</label>
             <input
               id="auth-email"
               type="email"
@@ -72,10 +74,10 @@ const settings = await getNewsroomSettings();
 
           <div class="tectra-field">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <label for="auth-password">पासवर्ड (Password)</label>
+              <label for="auth-password">{t.auth.passwordLabel}</label>
               {hasAnyUser && (
                 <a href="/forgot-password" style="font-size:12.5px; font-weight:700; color:#0f766e; text-decoration:none;">
-                  पासवर्ड भूल गए?
+                  {t.auth.forgotPasswordLink}
                 </a>
               )}
             </div>
@@ -89,8 +91,8 @@ const settings = await getNewsroomSettings();
                 placeholder="••••••••"
                 autocomplete={hasAnyUser ? 'current-password' : 'new-password'}
               />
-              <button type="button" id="toggle-pass" class="tectra-pass-toggle" aria-label="पासवर्ड दिखाएं">
-                देखें
+              <button type="button" id="toggle-pass" class="tectra-pass-toggle" aria-label="Toggle password visibility">
+                {CMS_CONFIG.locale === 'en' ? 'Show' : 'देखें'}
               </button>
             </div>
           </div>
@@ -98,12 +100,12 @@ const settings = await getNewsroomSettings();
           <p id="auth-error" class="tectra-error" hidden></p>
 
           <button type="submit" class="tectra-submit" id="auth-submit-btn">
-            {hasAnyUser ? 'TectraCMS में लॉगिन करें →' : 'एडमिन अकाउंट बनाएं →'}
+            {hasAnyUser ? `${t.auth.signInBtn} →` : (CMS_CONFIG.locale === 'en' ? 'Create Admin Account →' : 'एडमिन अकाउंट बनाएं →')}
           </button>
         </form>
 
         <div class="tectra-foot">
-          <a href="/">← मुख्य वेबसाइट पर वापस जाएं</a>
+          <a href="/">{t.auth.backToSite}</a>
           <span>TectraCMS by <a href="https://tectrom.com" target="_blank" rel="noopener noreferrer">Tectrom</a></span>
         </div>
       </div>
@@ -129,7 +131,7 @@ const settings = await getNewsroomSettings();
           errEl.hidden = true;
           const origText = btn.textContent;
           btn.disabled = true;
-          btn.textContent = 'लॉगिन हो रहा है...';
+          btn.textContent = form.getAttribute('data-signing-in') || 'Signing in...';
           const mode = form.getAttribute('data-mode');
           const next = form.getAttribute('data-next') || '/newsroom';
           const fd = new FormData(form);
@@ -146,7 +148,7 @@ const settings = await getNewsroomSettings();
               body: JSON.stringify(payload),
             });
             const data = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(data?.message || data?.error || 'ईमेल या पासवर्ड गलत है');
+            if (!res.ok) throw new Error(data?.message || data?.error || form.getAttribute('data-invalid-creds') || 'Invalid credentials');
             window.location.href = next;
           } catch (err) {
             errEl.textContent = err.message || 'Authentication error';

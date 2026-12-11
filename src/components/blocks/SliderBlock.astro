@@ -1,0 +1,77 @@
+---
+import type { CmsBlockRecord } from '../../lib/headlessCms';
+
+interface Props {
+  block: CmsBlockRecord;
+}
+
+const { block } = Astro.props;
+const sliderId = `slider-${block.slug.replace(/[^a-z0-9-]/gi, '')}`;
+---
+
+{block.items.length > 0 && (
+  <section class="tectra-block tectra-slider-wrap" aria-label={block.title}>
+    <div class="tectra-slider-head">
+      <h2>{block.title}</h2>
+      {block.items.length > 1 && (
+        <div class="tectra-slider-controls">
+          <button type="button" class="tectra-slider-btn" data-slider-prev={sliderId} aria-label="Previous slide">‹</button>
+          <button type="button" class="tectra-slider-btn" data-slider-next={sliderId} aria-label="Next slide">›</button>
+        </div>
+      )}
+    </div>
+    <div id={sliderId} class="tectra-slider-track">
+      {block.items.map((item) => (
+        <article class="tectra-slide">
+          {item.media_url && <img src={item.media_url} alt={item.title} loading="lazy" />}
+          <div class="tectra-slide-body">
+            {item.subtitle && <span class="tectra-slide-kicker">{item.subtitle}</span>}
+            <h3>{item.title}</h3>
+            {item.body && <p>{item.body}</p>}
+            {item.cta_label && item.cta_url && (
+              <a href={item.cta_url} class="tectra-slide-cta">{item.cta_label} →</a>
+            )}
+          </div>
+        </article>
+      ))}
+    </div>
+  </section>
+)}
+
+<script is:inline>
+  document.querySelectorAll('[data-slider-prev],[data-slider-next]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetId = btn.getAttribute('data-slider-prev') || btn.getAttribute('data-slider-next');
+      const track = targetId ? document.getElementById(targetId) : null;
+      if (!track) return;
+      const dir = btn.hasAttribute('data-slider-prev') ? -1 : 1;
+      track.scrollBy({ left: dir * track.clientWidth * 0.85, behavior: 'smooth' });
+    });
+  });
+</script>
+
+<style>
+  .tectra-slider-wrap { display: grid; gap: 14px; margin: 24px 0; }
+  .tectra-slider-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .tectra-slider-head h2 { margin: 0; font-size: 1.5rem; }
+  .tectra-slider-controls { display: flex; gap: 8px; }
+  .tectra-slider-btn {
+    width: 36px; height: 36px; border-radius: 999px; border: 1px solid #cbd5e1;
+    background: #fff; font-size: 20px; line-height: 1; cursor: pointer;
+  }
+  .tectra-slider-track {
+    display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory;
+    scrollbar-width: none; padding-bottom: 4px;
+  }
+  .tectra-slider-track::-webkit-scrollbar { display: none; }
+  .tectra-slide {
+    flex: 0 0 100%; scroll-snap-align: start; border: 1px solid #e2e8f0;
+    border-radius: 12px; overflow: hidden; background: #fff; display: grid;
+  }
+  .tectra-slide img { width: 100%; max-height: 420px; object-fit: cover; display: block; }
+  .tectra-slide-body { padding: 20px; display: grid; gap: 8px; }
+  .tectra-slide-kicker { font-size: 12px; font-weight: 700; text-transform: uppercase; color: #4f46e5; }
+  .tectra-slide-body h3 { margin: 0; font-size: 1.35rem; }
+  .tectra-slide-body p { margin: 0; color: #475569; line-height: 1.6; }
+  .tectra-slide-cta { font-weight: 700; color: #4f46e5; text-decoration: none; }
+</style>

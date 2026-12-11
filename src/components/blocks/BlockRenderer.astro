@@ -1,0 +1,20 @@
+---
+import { getCmsBlockBySlug, type CmsBlockRecord } from '../../lib/headlessCms';
+import SliderBlock from './SliderBlock.astro';
+import TestimonialsBlock from './TestimonialsBlock.astro';
+import FaqBlock from './FaqBlock.astro';
+import GridBlock from './GridBlock.astro';
+
+interface Props {
+  slug?: string;
+  block?: CmsBlockRecord | null;
+}
+
+const { slug, block: passedBlock } = Astro.props;
+const block = passedBlock ?? (slug ? await getCmsBlockBySlug(slug) : null);
+---
+
+{block && block.block_type === 'slider' && <SliderBlock block={block} />}
+{block && block.block_type === 'testimonials' && <TestimonialsBlock block={block} />}
+{block && block.block_type === 'faq' && <FaqBlock block={block} />}
+{block && block.block_type === 'grid' && <GridBlock block={block} />}

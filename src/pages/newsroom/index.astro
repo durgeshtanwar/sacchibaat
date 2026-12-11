@@ -3,9 +3,8 @@ import NewsroomLayout from '../../layouts/NewsroomLayout.astro';
 import { env } from 'cloudflare:workers';
 import { NEWSROOM_CONFIG } from '../../../newsroom.config';
 import { getTrafficSummary } from '../../lib/trafficAnalytics';
-import { ensureLiveBlogSchema } from '../../lib/liveUpdates';
 import { requireNewsroomAuth } from '../../lib/newsroomAuth';
-import { ensureRolesAndAuthorsSchema, getAllBylines } from '../../lib/authors';
+import { getAllBylines } from '../../lib/authors';
 
 const e = env as any;
 const auth = await requireNewsroomAuth(Astro.request);
@@ -19,8 +18,6 @@ let bylines: any[] = [];
 let totalCount = 0;
 
 try {
-  await ensureLiveBlogSchema(e.DB);
-  await ensureRolesAndAuthorsSchema(e.DB);
   const row = await e.DB.prepare(
     `SELECT
        (SELECT COUNT(*) FROM ec_posts WHERE status='published' AND deleted_at IS NULL) AS published,

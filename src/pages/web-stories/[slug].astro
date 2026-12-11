@@ -1,6 +1,11 @@
 ---
+import { isModuleEnabled } from '../../config/cms.config';
 import { getNewsroomSettings } from '../../lib/newsroomSettings';
 import { getWebStoryBySlug } from '../../lib/webStories';
+
+if (!isModuleEnabled('stories')) {
+  return new Response(null, { status: 404 });
+}
 
 const { slug = '' } = Astro.params;
 const [story, settings] = await Promise.all([
@@ -39,7 +44,7 @@ const storyJsonLd = JSON.stringify({
 ---
 
 <!doctype html>
-<html ⚡ lang="hi">
+<html amp lang="hi">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,minimum-scale=1,initial-scale=1" />
@@ -52,13 +57,13 @@ const storyJsonLd = JSON.stringify({
     <script type="application/ld+json" set:html={storyJsonLd} />
     <script async src="https://cdn.ampproject.org/v0.js"></script>
     <script async custom-element="amp-story" src="https://cdn.ampproject.org/v0/amp-story-1.0.js"></script>
-    <style amp-boilerplate>
+    <style amp-boilerplate is:inline>
       body{-webkit-animation:-amp-start 8s steps(1,end) 0s 1 normal both;-moz-animation:-amp-start 8s steps(1,end) 0s 1 normal both;-ms-animation:-amp-start 8s steps(1,end) 0s 1 normal both;animation:-amp-start 8s steps(1,end) 0s 1 normal both}@-webkit-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@-moz-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@-ms-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@-o-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}
     </style>
     <noscript>
-      <style amp-boilerplate>body{-webkit-animation:none;-moz-animation:none;-ms-animation:none;animation:none}</style>
+      <style amp-boilerplate is:inline>body{-webkit-animation:none;-moz-animation:none;-ms-animation:none;animation:none}</style>
     </noscript>
-    <style amp-custom>
+    <style amp-custom is:inline>
       amp-story { font-family: system-ui, -apple-system, sans-serif; color: #ffffff; }
       amp-story-page { background-color: #000000; }
       .ws-text-layer {

@@ -8,9 +8,11 @@
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro",
+    "check": "astro check",
     "import:dry-run": "node scripts/import-wp-dry-run.mjs"
   },
   "dependencies": {
+    "@astrojs/check": "^0.9.8",
     "@astrojs/cloudflare": "^14.4.9",
     "@astrojs/react": "^7.1.9",
     "@emdash-cms/cloudflare": "^1.6.0",
@@ -21,6 +23,7 @@
     "kysely-d1": "^0.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "typescript": "^5.9.3",
     "wrangler": "^4.168.0"
   }
 }

@@ -54,50 +54,5 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return context.redirect(`/sign-in?next=${encodeURIComponent(pathname + context.url.search)}`);
   }
 
-  if (
-    pathname.startsWith('/_emdash/admin') &&
-    response.headers.get('content-type')?.includes('text/html')
-  ) {
-    let html = await response.text();
-    let modified = false;
-
-    if (/<title>[\s\S]*?<\/title>/i.test(html)) {
-      html = html.replace(/<title>[\s\S]*?<\/title>/i, '<title>Tectrom CMS</title>');
-      modified = true;
-    }
-
-    if (html.includes('</head>')) {
-      html = html.replace(
-        '</head>',
-        [
-          '<link rel="manifest" href="/admin/manifest.webmanifest" />',
-          '<meta name="apple-mobile-web-app-capable" content="yes" />',
-          '<meta name="theme-color" content="#B91C1C" />',
-          '<link rel="apple-touch-icon" href="/icons/admin-192.png" />',
-          '<link rel="stylesheet" href="/tectrom-admin.css" />',
-          '</head>',
-        ].join('\n')
-      );
-      modified = true;
-    }
-
-    if (html.includes('</body>')) {
-      html = html.replace('</body>', '<script src="/tectrom-admin.js" defer></script>\n</body>');
-      modified = true;
-    }
-
-    if (modified) {
-      const headers = new Headers(response.headers);
-      headers.delete('content-length');
-      return new Response(html, {
-        status: response.status,
-        statusText: response.statusText,
-        headers,
-      });
-    }
-
-    return new Response(html, response);
-  }
-
   return response;
 });

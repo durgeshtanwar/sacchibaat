@@ -1,6 +1,14 @@
 ---
 import NewsroomLayout from '../../layouts/NewsroomLayout.astro';
+import { requireNewsroomAuth } from '../../lib/newsroomAuth';
 import { getNewsroomSettings, getNewsroomPage } from '../../lib/newsroomSettings';
+import { getCmsI18n } from '../../lib/cmsI18n';
+
+const auth = await requireNewsroomAuth(Astro.request, ['admin']);
+if (!auth) return Astro.redirect('/sign-in?next=%2Fnewsroom%2Fsettings');
+if (auth.forbidden) return Astro.redirect('/newsroom');
+
+const t = getCmsI18n();
 
 const [settings, aboutPage, contactPage, privacyPage] = await Promise.all([
   getNewsroomSettings(),
@@ -10,24 +18,24 @@ const [settings, aboutPage, contactPage, privacyPage] = await Promise.all([
 ]);
 ---
 
-<NewsroomLayout title="वेबसाइट सेटिंग्स (Settings)" activeNav="settings">
+<NewsroomLayout title={t.adminTitles.settings} activeNav="settings">
   <form id="settings-form" class="cms-panel" style="display:grid; gap:16px; max-width:860px;">
-    <h2 style="margin:0; font-size:18px;">प्रकाशन एवं सामान्य सेटिंग्स</h2>
+    <h2 style="margin:0; font-size:18px;">{t.settingsPage.generalHeading}</h2>
     <div class="grid-2">
       <div>
-        <label class="cms-label" for="site_name">प्रकाशन का नाम (Masthead)</label>
+        <label class="cms-label" for="site_name">{t.settingsPage.siteNameLabel}</label>
         <input id="site_name" class="cms-input" value={settings.site_name} required />
       </div>
       <div>
-        <label class="cms-label" for="tagline">टैगलाइन (Tagline)</label>
+        <label class="cms-label" for="tagline">{t.settingsPage.taglineLabel}</label>
         <input id="tagline" class="cms-input" value={settings.tagline} required />
       </div>
       <div>
-        <label class="cms-label" for="edition_label">संस्करण लेबल</label>
+        <label class="cms-label" for="edition_label">{t.settingsPage.editionLabel}</label>
         <input id="edition_label" class="cms-input" value={settings.edition_label} />
       </div>
       <div>
-        <label class="cms-label" for="location_label">स्थान</label>
+        <label class="cms-label" for="location_label">{t.settingsPage.locationLabel}</label>
         <input id="location_label" class="cms-input" value={settings.location_label} />
       </div>
       <div>
@@ -42,11 +50,11 @@ const [settings, aboutPage, contactPage, privacyPage] = await Promise.all([
         </select>
       </div>
       <div>
-        <label class="cms-label" for="contact_email">संपर्क ईमेल</label>
+        <label class="cms-label" for="contact_email">{t.settingsPage.contactEmailLabel}</label>
         <input id="contact_email" class="cms-input" type="email" value={settings.contact_email} />
       </div>
       <div>
-        <label class="cms-label" for="contact_phone">संपर्क फ़ोन</label>
+        <label class="cms-label" for="contact_phone">{t.settingsPage.contactPhoneLabel}</label>
         <input id="contact_phone" class="cms-input" value={settings.contact_phone} />
       </div>
     </div>

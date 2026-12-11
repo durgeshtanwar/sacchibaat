@@ -1,0 +1,307 @@
+---
+import NewsroomLayout from '../../layouts/NewsroomLayout.astro';
+import { env } from 'cloudflare:workers';
+import { isModuleEnabled } from '../../config/cms.config';
+import { requireNewsroomAuth } from '../../lib/newsroomAuth';
+import { getCmsI18n } from '../../lib/cmsI18n';
+import { safeJsonParse } from '../../lib/headlessCms';
+
+if (!isModuleEnabled('forms')) return new Response(null, { status: 404 });
+
+const auth = await requireNewsroomAuth(Astro.request, ['admin', 'editor']);
+if (!auth) return Astro.redirect('/sign-in?next=%2Fnewsroom%2Fforms');
+if (auth.forbidden) return Astro.redirect('/newsroom');
+
+const t = getCmsI18n();
+const db = (env as any).DB;
+let forms: any[] = [];
+let submissions: any[] = [];
+
+try {
+  const [fRes, sRes] = await Promise.all([
+    db.prepare(`SELECT id, slug, title, fields_json, submit_label, success_message, webhook_url, is_active, updated_at FROM cms_forms ORDER BY updated_at DESC`).all(),
+    db.prepare(`SELECT s.id, s.form_id, f.title AS form_title, f.slug AS form_slug, s.payload_json, s.source_url, s.status, s.created_at FROM cms_form_submissions s LEFT JOIN cms_forms f ON f.id = s.form_id ORDER BY s.created_at DESC LIMIT 100`).all(),
+  ]);
+  forms = fRes?.results || [];
+  submissions = sRes?.results || [];
+} catch {}
+---
+
+<NewsroomLayout title={t.adminTitles.forms} activeNav="forms">
+  <div class="cms-grid-2">
+    <section class="cms-panel">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h2 style="margin:0; font-size:18px;">Visual Form Builder</h2>
+        <button type="button" id="frm-reset" class="cms-btn">+ New Form</button>
+      </div>
+      <form id="form-builder" style="display:grid; gap:10px;">
+        <input type="hidden" id="frm-id" />
+        <div class="grid-2">
+          <div>
+            <label class="cms-label" for="frm-title">Form Title *</label>
+            <input id="frm-title" class="cms-input" required placeholder="e.g. Book Consultation" />
+          </div>
+          <div>
+            <label class="cms-label" for="frm-slug">Slug *</label>
+            <input id="frm-slug" class="cms-input" required placeholder="e.g. contact-us" />
+          </div>
+        </div>
+        <div class="grid-2">
+          <div>
+            <label class="cms-label" for="frm-submit-label">Submit Button Label</label>
+            <input id="frm-submit-label" class="cms-input" value="Submit" />
+          </div>
+          <div>
+            <label class="cms-label" for="frm-webhook">Webhook URL (Optional)</label>
+            <input id="frm-webhook" class="cms-input" type="url" placeholder="https://..." />
+          </div>
+        </div>
+        <div>
+          <label class="cms-label" for="frm-success">Success Message</label>
+          <input id="frm-success" class="cms-input" value="Thank you! Your submission has been received." />
+        </div>
+        <label style="display:flex; align-items:center; gap:8px; font-size:14px;">
+          <input type="checkbox" id="frm-honeypot" checked />
+          <span>Enable Honeypot Anti-Spam Field</span>
+        </label>
+
+        <div style="border-top:1px solid var(--cms-border); padding-top:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <strong style="font-size:14px;">Fields</strong>
+            <button type="button" id="frm-add-field" class="cms-btn">+ Add Field</button>
+          </div>
+          <div id="frm-fields-list" style="display:grid; gap:8px;"></div>
+        </div>
+
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button type="submit" class="cms-btn cms-btn-primary">Save Form</button>
+          <span id="frm-msg" style="font-weight:700; color:var(--cms-pub-fg, #15803d);"></span>
+        </div>
+      </form>
+    </section>
+
+    <section class="cms-panel">
+      <h2 style="margin:0 0 12px; font-size:18px;">Saved Forms ({forms.length})</h2>
+      <div style="display:grid; gap:8px;">
+        {forms.length === 0 ? (
+          <p style="color:var(--cms-ink-muted); margin:0;">No forms created yet.</p>
+        ) : (
+          forms.map((f) => (
+            <div style="border:1px solid var(--cms-border); border-radius:10px; padding:10px; display:flex; justify-content:space-between; align-items:center;">
+              <div>
+                <strong>{f.title}</strong>
+                <div style="font-size:12px; color:var(--cms-ink-muted);"><code>{f.slug}</code></div>
+              </div>
+              <div style="display:flex; gap:6px;">
+                <button type="button" class="cms-btn frm-edit-btn" data-form={JSON.stringify(f)}>Edit</button>
+                <button type="button" class="cms-btn cms-btn-danger frm-del-btn" data-id={f.id}>Delete</button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </section>
+  </div>
+
+  <section class="cms-panel" style="margin-top:18px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+      <h2 style="margin:0; font-size:18px;">Submissions Inbox ({submissions.length})</h2>
+      <a href="/api/newsroom/submissions?format=csv" class="cms-btn">Export CSV ↓</a>
+    </div>
+    {submissions.length === 0 ? (
+      <p style="color:var(--cms-ink-muted); margin:0;">No submissions yet.</p>
+    ) : (
+      <div style="overflow-x:auto;">
+        <table class="cms-table" style="width:100%; border-collapse:collapse;">
+          <thead>
+            <tr>
+              <th>Form</th>
+              <th>Payload</th>
+              <th>Status</th>
+              <th>Date</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {submissions.map((s) => {
+              const payload = safeJsonParse<Record<string, any>>(s.payload_json, {});
+              return (
+                <tr>
+                  <td><strong>{s.form_title || s.form_slug || s.form_id}</strong></td>
+                  <td style="font-size:13px;">
+                    {Object.entries(payload).map(([k, v]) => (
+                      <div><strong>{k}:</strong> {String(v)}</div>
+                    ))}
+                  </td>
+                  <td>
+                    <select class="cms-select sub-status-sel" data-id={s.id} style="min-width:120px;">
+                      <option value="new" selected={s.status === 'new'}>new</option>
+                      <option value="contacted" selected={s.status === 'contacted'}>contacted</option>
+                      <option value="archived" selected={s.status === 'archived'}>archived</option>
+                    </select>
+                  </td>
+                  <td style="font-size:12px; color:var(--cms-ink-muted);">{s.created_at}</td>
+                  <td>
+                    <button type="button" class="cms-btn cms-btn-danger sub-del-btn" data-id={s.id}>Delete</button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+
+  <script is:inline>
+    const fieldsList = document.getElementById('frm-fields-list');
+    let fields = [
+      { name: 'name', label: 'Full Name', type: 'text', required: true, placeholder: 'Your name', options: [] },
+      { name: 'email', label: 'Email', type: 'email', required: true, placeholder: 'you@example.com', options: [] },
+      { name: 'message', label: 'Message', type: 'textarea', required: true, placeholder: 'How can we help?', options: [] },
+    ];
+
+    function renderFields() {
+      fieldsList.innerHTML = fields
+        .map(
+          (f, idx) => `
+          <div style="border:1px solid var(--cms-border); border-radius:8px; padding:8px; display:grid; gap:6px;">
+            <div style="display:grid; grid-template-columns:1fr 1fr 110px auto; gap:6px;">
+              <input class="cms-input" placeholder="Label" value="${f.label || ''}" data-f="${idx}:label" />
+              <input class="cms-input" placeholder="key_name" value="${f.name || ''}" data-f="${idx}:name" />
+              <select class="cms-select" data-f="${idx}:type">
+                ${['text', 'email', 'tel', 'select', 'textarea', 'date']
+                  .map((tp) => `<option value="${tp}" ${f.type === tp ? 'selected' : ''}>${tp}</option>`)
+                  .join('')}
+              </select>
+              <button type="button" class="cms-btn cms-btn-danger" data-rm-f="${idx}">✕</button>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <label style="font-size:12px;"><input type="checkbox" data-f="${idx}:required" ${f.required ? 'checked' : ''} /> Required</label>
+              <input class="cms-input" style="flex:1;" placeholder="Placeholder (or comma options for select)" value="${f.type === 'select' ? (f.options || []).join(', ') : f.placeholder || ''}" data-f="${idx}:extra" />
+            </div>
+          </div>`
+        )
+        .join('');
+    }
+
+    fieldsList.addEventListener('input', (e) => {
+      const attr = e.target.getAttribute('data-f');
+      if (!attr) return;
+      const [idxStr, key] = attr.split(':');
+      const idx = Number(idxStr);
+      if (key === 'required') fields[idx].required = e.target.checked;
+      else if (key === 'extra') {
+        if (fields[idx].type === 'select') {
+          fields[idx].options = e.target.value.split(',').map((s) => s.trim()).filter(Boolean);
+        } else {
+          fields[idx].placeholder = e.target.value;
+        }
+      } else {
+        fields[idx][key] = e.target.value;
+        if (key === 'type') renderFields();
+      }
+    });
+
+    fieldsList.addEventListener('click', (e) => {
+      const rm = e.target.getAttribute('data-rm-f');
+      if (rm !== null) {
+        fields.splice(Number(rm), 1);
+        renderFields();
+      }
+    });
+
+    document.getElementById('frm-add-field')?.addEventListener('click', () => {
+      fields.push({ name: `field_${fields.length + 1}`, label: 'New Field', type: 'text', required: false, placeholder: '', options: [] });
+      renderFields();
+    });
+
+    document.getElementById('frm-reset')?.addEventListener('click', () => {
+      document.getElementById('frm-id').value = '';
+      document.getElementById('frm-title').value = '';
+      document.getElementById('frm-slug').value = '';
+      document.getElementById('frm-submit-label').value = 'Submit';
+      document.getElementById('frm-webhook').value = '';
+      document.getElementById('frm-success').value = 'Thank you! Your submission has been received.';
+      document.getElementById('frm-honeypot').checked = true;
+      renderFields();
+    });
+
+    document.querySelectorAll('.frm-edit-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const f = JSON.parse(btn.getAttribute('data-form') || '{}');
+        document.getElementById('frm-id').value = f.id || '';
+        document.getElementById('frm-title').value = f.title || '';
+        document.getElementById('frm-slug').value = f.slug || '';
+        document.getElementById('frm-submit-label').value = f.submit_label || 'Submit';
+        document.getElementById('frm-webhook').value = f.webhook_url || '';
+        document.getElementById('frm-success').value = f.success_message || '';
+        try {
+          const parsed = JSON.parse(f.fields_json || '[]');
+          fields = Array.isArray(parsed) ? parsed : parsed.fields || [];
+          document.getElementById('frm-honeypot').checked = parsed.honeypot !== false;
+        } catch {}
+        renderFields();
+      });
+    });
+
+    document.querySelectorAll('.frm-del-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Delete this form and all submissions?')) return;
+        await fetch('/api/newsroom/forms', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: btn.getAttribute('data-id') }),
+        });
+        window.location.reload();
+      });
+    });
+
+    document.getElementById('form-builder')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('frm-msg');
+      msg.textContent = 'Saving...';
+      const res = await fetch('/api/newsroom/forms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: document.getElementById('frm-id').value,
+          title: document.getElementById('frm-title').value,
+          slug: document.getElementById('frm-slug').value,
+          submit_label: document.getElementById('frm-submit-label').value,
+          webhook_url: document.getElementById('frm-webhook').value,
+          success_message: document.getElementById('frm-success').value,
+          honeypot: document.getElementById('frm-honeypot').checked,
+          fields,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) window.location.reload();
+      else msg.textContent = data.error || 'Error';
+    });
+
+    document.querySelectorAll('.sub-status-sel').forEach((sel) => {
+      sel.addEventListener('change', async () => {
+        await fetch('/api/newsroom/submissions', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: sel.getAttribute('data-id'), status: sel.value }),
+        });
+      });
+    });
+
+    document.querySelectorAll('.sub-del-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Delete submission?')) return;
+        await fetch('/api/newsroom/submissions', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: btn.getAttribute('data-id') }),
+        });
+        window.location.reload();
+      });
+    });
+
+    renderFields();
+  </script>
+</NewsroomLayout>

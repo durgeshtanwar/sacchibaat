@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
-import { requireNewsroomAuth, jsonResponse } from '../../../lib/newsroomAuth';
+import { requireNewsroomRole, jsonResponse } from '../../../lib/newsroomAuth';
 import { ensureLiveBlogSchema, getLiveUpdates } from '../../../lib/liveUpdates';
 
 function escapeHtml(s: string): string {
@@ -21,8 +21,8 @@ function textToSimpleHtml(text: string): string {
 }
 
 export const GET: APIRoute = async ({ request, url }) => {
-  const user = await requireNewsroomAuth(request);
-  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  const { errorResponse } = await requireNewsroomRole(request, ['admin', 'editor']);
+  if (errorResponse) return errorResponse;
 
   const postId = String(url.searchParams.get('postId') || '').trim();
   if (!postId) return jsonResponse({ error: 'postId required' }, 400);
@@ -32,8 +32,8 @@ export const GET: APIRoute = async ({ request, url }) => {
 };
 
 export const POST: APIRoute = async ({ request }) => {
-  const user = await requireNewsroomAuth(request);
-  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  const { auth, errorResponse } = await requireNewsroomRole(request, ['admin', 'editor']);
+  if (errorResponse) return errorResponse;
 
   const e = env as any;
   await ensureLiveBlogSchema(e.DB);
@@ -51,7 +51,7 @@ export const POST: APIRoute = async ({ request }) => {
   const id = `live-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const now = new Date().toISOString();
   const bodyHtml = textToSimpleHtml(rawBody);
-  const authorName = String(user.name || user.email || 'Desk').trim();
+  const authorName = String(auth?.user?.name || auth?.email || 'Desk').trim();
 
   await e.DB.prepare(
     `INSERT INTO live_updates (id, post_id, title, body_html, author_name, is_pinned, created_at)
@@ -69,8 +69,8 @@ export const POST: APIRoute = async ({ request }) => {
 };
 
 export const DELETE: APIRoute = async ({ request }) => {
-  const user = await requireNewsroomAuth(request);
-  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  const { errorResponse } = await requireNewsroomRole(request, ['admin', 'editor']);
+  if (errorResponse) return errorResponse;
 
   const e = env as any;
   const body = await request.json();

@@ -16,10 +16,13 @@ function getCookie(header: string | null, name: string): string {
 }
 
 export const GET: APIRoute = async ({ request }) => {
-  const user = await requireNewsroomAuth(request);
+  const user = await requireNewsroomAuth(request, ['admin']);
   const url = new URL(request.url);
   if (!user) {
     return Response.redirect(`${url.origin}/sign-in?next=${encodeURIComponent('/newsroom/google')}`, 302);
+  }
+  if (user.forbidden) {
+    return Response.redirect(`${url.origin}/newsroom`, 302);
   }
 
   const clearCookie = 'gkit_oauth_state=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0';

@@ -1,7 +1,16 @@
 ---
 import NewsroomLayout from '../../layouts/NewsroomLayout.astro';
 import { env } from 'cloudflare:workers';
+import { requireNewsroomAuth } from '../../lib/newsroomAuth';
+import { CMS_CONFIG } from '../../config/cms.config';
+import { getCmsI18n } from '../../lib/cmsI18n';
 import { NEWSROOM_CONFIG } from '../../../newsroom.config';
+
+const auth = await requireNewsroomAuth(Astro.request, ['admin']);
+if (!auth) return Astro.redirect('/sign-in?next=%2Fnewsroom%2Fmenus');
+if (auth.forbidden) return Astro.redirect('/newsroom');
+
+const t = getCmsI18n();
 
 let items: any[] = [];
 let categories: any[] = [];
@@ -39,7 +48,7 @@ try {
       categories.length > 0
         ? categories.map((c: any) => ({ label: c.label, url: `/category/${c.slug}` }))
         : NEWSROOM_CONFIG.desks.map((d) => ({ label: d.name, url: `/category/${d.slug}` }));
-    const defaults = [{ label: 'होम', url: '/' }, ...deskItems];
+    const defaults = [{ label: CMS_CONFIG.locale === 'en' ? 'Home' : 'होम', url: '/' }, ...deskItems];
     const baseTs = Date.now();
     for (let i = 0; i < defaults.length; i++) {
       await db
@@ -71,7 +80,7 @@ const categoryList =
     : NEWSROOM_CONFIG.desks.map((d) => ({ slug: d.slug, label: d.name }));
 ---
 
-<NewsroomLayout title="नेविगेशन मेनू (Header Navigation)" activeNav="menus">
+<NewsroomLayout title={t.adminTitles.menus} activeNav="menus">
   <div class="cms-grid-2">
     <div style="display:grid; gap:16px;">
       <section class="cms-panel">

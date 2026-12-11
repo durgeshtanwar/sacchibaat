@@ -1,12 +1,6 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
-import { getBetterAuth } from '../../../lib/betterAuth';
-
-async function requireAuth(request: Request) {
-  const auth = getBetterAuth(new URL(request.url).origin);
-  const session = await auth.api.getSession({ headers: request.headers });
-  return session?.user?.email ? session.user : null;
-}
+import { requireNewsroomRole, jsonResponse } from '../../../lib/newsroomAuth';
 
 async function uploadBannerFile(e: any, file: unknown): Promise<string> {
   if (!file || typeof file !== 'object' || !('arrayBuffer' in file) || (file as File).size <= 0) {
@@ -68,11 +62,14 @@ async function parseAdPayload(e: any, request: Request) {
 }
 
 export const POST: APIRoute = async ({ request }) => {
-  const user = await requireAuth(request);
-  if (!user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
+  const { auth, errorResponse } = await requireNewsroomRole(request, ['admin', 'editor']);
+  if (errorResponse) return errorResponse;
 
   const e = env as any;
   const data = await parseAdPayload(e, request);
+  if (data.htmlSnippet && auth?.role !== 'admin') {
+    return jsonResponse({ error: 'Forbidden: only admins can save raw HTML/script ad snippets' }, 403);
+  }
   const id = `ad-${Date.now()}`;
 
   await e.DB.prepare(
@@ -88,12 +85,15 @@ export const POST: APIRoute = async ({ request }) => {
 };
 
 export const PATCH: APIRoute = async ({ request }) => {
-  const user = await requireAuth(request);
-  if (!user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
+  const { auth, errorResponse } = await requireNewsroomRole(request, ['admin', 'editor']);
+  if (errorResponse) return errorResponse;
 
   const e = env as any;
   const data = await parseAdPayload(e, request);
   if (!data.id) return new Response(JSON.stringify({ error: 'Missing ad id' }), { status: 400 });
+  if (!data.isActiveOnly && data.htmlSnippet && auth?.role !== 'admin') {
+    return jsonResponse({ error: 'Forbidden: only admins can save raw HTML/script ad snippets' }, 403);
+  }
 
   if (data.isActiveOnly) {
     await e.DB.prepare(`UPDATE ad_slots SET is_active = ? WHERE id = ?`)
@@ -116,8 +116,8 @@ export const PATCH: APIRoute = async ({ request }) => {
 };
 
 export const DELETE: APIRoute = async ({ request }) => {
-  const user = await requireAuth(request);
-  if (!user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
+  const { errorResponse } = await requireNewsroomRole(request, ['admin', 'editor']);
+  if (errorResponse) return errorResponse;
   const { id } = await request.json();
   await (env as any).DB.prepare(`DELETE FROM ad_slots WHERE id = ?`).bind(String(id)).run();
   return new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json' } });

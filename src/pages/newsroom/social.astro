@@ -1,6 +1,11 @@
 ---
 import NewsroomLayout from '../../layouts/NewsroomLayout.astro';
 import { env } from 'cloudflare:workers';
+import { requireNewsroomAuth } from '../../lib/newsroomAuth';
+
+const auth = await requireNewsroomAuth(Astro.request, ['admin', 'editor']);
+if (!auth) return Astro.redirect('/sign-in?next=%2Fnewsroom%2Fsocial');
+if (auth.forbidden) return Astro.redirect('/newsroom');
 
 let links: any[] = [];
 try {

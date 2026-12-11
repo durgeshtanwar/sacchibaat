@@ -4,23 +4,13 @@ import cloudflare from '@astrojs/cloudflare';
 import react from '@astrojs/react';
 import emdash from 'emdash/astro';
 import { d1, r2 } from '@emdash-cms/cloudflare';
+import { NEWSROOM_CONFIG } from './newsroom.config';
 
 export default defineConfig({
-  site: 'https://sacchibaat.in',
+  site: NEWSROOM_CONFIG.siteUrl,
   output: 'server',
   adapter: cloudflare(),
   integrations: [
-    {
-      name: 'tectrom-pre-auth',
-      hooks: {
-        'astro:config:setup': ({ addMiddleware }) => {
-          addMiddleware({
-            entrypoint: path.resolve('./src/lib/preAuthMiddleware.ts'),
-            order: 'pre',
-          });
-        },
-      },
-    },
     react(),
     emdash({
       database: d1({ binding: 'DB' }),

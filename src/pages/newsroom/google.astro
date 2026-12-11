@@ -2,11 +2,17 @@
 import NewsroomLayout from '../../layouts/NewsroomLayout.astro';
 import { requireNewsroomAuth } from '../../lib/newsroomAuth';
 import { getSafeGoogleKitConfig, resolveAdsTxtContent } from '../../lib/googleKit';
+import { getCmsI18n } from '../../lib/cmsI18n';
 
-const user = await requireNewsroomAuth(Astro.request);
+const user = await requireNewsroomAuth(Astro.request, ['admin']);
 if (!user) {
   return Astro.redirect('/sign-in?next=%2Fnewsroom%2Fgoogle');
 }
+if (user.forbidden) {
+  return Astro.redirect('/newsroom');
+}
+
+const t = getCmsI18n();
 
 const config = await getSafeGoogleKitConfig();
 const origin = Astro.url.origin;
@@ -19,7 +25,7 @@ const gscInspectorUrl = `https://search.google.com/search-console/inspect?resour
 const pageSpeedUrl = `https://pagespeed.web.dev/analysis?url=${encodeURIComponent(origin)}`;
 ---
 
-<NewsroomLayout title="Google Site Kit" activeNav="google">
+<NewsroomLayout title={t.adminTitles.google} activeNav="google">
   <div style="display:grid; gap:18px; max-width:980px;">
     {oauthStatus === 'connected' && (
       <div class="cms-panel" style="border-left:4px solid #16a34a; background:#f0fdf4; color:#14532d; font-weight:600;">

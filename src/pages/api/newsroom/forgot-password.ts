@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { jsonResponse } from '../../../lib/newsroomAuth';
 import { getNewsroomSettings } from '../../../lib/newsroomSettings';
+import { getCmsI18n } from '../../../lib/cmsI18n';
 
 async function sha256Hex(input: string): Promise<string> {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
@@ -19,11 +20,12 @@ function randomTokenHex(bytes = 32): string {
 }
 
 export const POST: APIRoute = async ({ request }) => {
+  const t = getCmsI18n();
   try {
     const body = await request.json();
     const email = String(body.email || '').trim().toLowerCase();
     if (!email || !email.includes('@')) {
-      return jsonResponse({ error: 'कृपया सही ईमेल पता दर्ज करें।' }, 400);
+      return jsonResponse({ error: t.auth.invalidEmailError }, 400);
     }
 
     const e = env as any;
@@ -36,7 +38,7 @@ export const POST: APIRoute = async ({ request }) => {
       return jsonResponse({
         ok: true,
         sent: true,
-        message: 'यदि यह ईमेल पंजीकृत है, तो पासवर्ड रीसेट लिंक भेजा गया है।',
+        message: t.auth.emailNotFoundGeneric,
       });
     }
 
@@ -102,17 +104,16 @@ export const POST: APIRoute = async ({ request }) => {
       return jsonResponse({
         ok: true,
         sent: false,
-        message:
-          'ईमेल सेवा इस साइट पर कॉन्फ़िगर नहीं है। कृपया अपने एडमिन से /newsroom/users से पासवर्ड रीसेट करने के लिए कहें।',
+        message: t.auth.emailNotConfigured,
       });
     }
 
     return jsonResponse({
       ok: true,
       sent: true,
-      message: 'पासवर्ड रीसेट लिंक आपके ईमेल पर भेज दिया गया है। कृपया इनबॉक्स/स्पैम जांचें।',
+      message: t.auth.resetEmailSent,
     });
   } catch {
-    return jsonResponse({ error: 'अनुरोध प्रोसेस करने में त्रुटि हुई।' }, 500);
+    return jsonResponse({ error: t.auth.requestProcessError }, 500);
   }
 };

@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { jsonResponse } from '../../../lib/newsroomAuth';
 import { getBetterAuth } from '../../../lib/betterAuth';
+import { getCmsI18n } from '../../../lib/cmsI18n';
 
 async function sha256Hex(input: string): Promise<string> {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
@@ -11,6 +12,7 @@ async function sha256Hex(input: string): Promise<string> {
 }
 
 export const POST: APIRoute = async ({ request }) => {
+  const t = getCmsI18n();
   try {
     const body = await request.json();
     const email = String(body.email || '').trim().toLowerCase();
@@ -18,10 +20,10 @@ export const POST: APIRoute = async ({ request }) => {
     const password = String(body.password || '');
 
     if (!email || !token) {
-      return jsonResponse({ error: 'अमान्य या अधूरा रीसेट लिंक।' }, 400);
+      return jsonResponse({ error: t.auth.invalidResetLink }, 400);
     }
     if (password.length < 8) {
-      return jsonResponse({ error: 'नया पासवर्ड कम से कम 8 अक्षरों का होना चाहिए।' }, 400);
+      return jsonResponse({ error: t.auth.passwordMinLength }, 400);
     }
 
     const e = env as any;
@@ -35,19 +37,19 @@ export const POST: APIRoute = async ({ request }) => {
       .first();
 
     if (!record) {
-      return jsonResponse({ error: 'रीसेट लिंक अमान्य है या पहले ही उपयोग किया जा चुका है।' }, 400);
+      return jsonResponse({ error: t.auth.tokenInvalidOrUsed }, 400);
     }
 
     if (new Date(String(record.expiresAt)).getTime() < Date.now()) {
       await e.DB.prepare(`DELETE FROM ba_verification WHERE id = ?`).bind(String(record.id)).run();
-      return jsonResponse({ error: 'रीसेट लिंक की समय-सीमा समाप्त हो चुकी है। कृपया नया लिंक मांगें।' }, 400);
+      return jsonResponse({ error: t.auth.tokenExpired }, 400);
     }
 
     const user = await e.DB.prepare(`SELECT id FROM ba_user WHERE lower(email) = ? LIMIT 1`)
       .bind(email)
       .first();
     if (!user) {
-      return jsonResponse({ error: 'उपयोगकर्ता नहीं मिला।' }, 404);
+      return jsonResponse({ error: t.auth.userNotFound }, 404);
     }
 
     const auth = getBetterAuth(new URL(request.url).origin);
@@ -80,6 +82,6 @@ export const POST: APIRoute = async ({ request }) => {
 
     return jsonResponse({ ok: true });
   } catch {
-    return jsonResponse({ error: 'पासवर्ड बदलने में त्रुटि हुई।' }, 500);
+    return jsonResponse({ error: t.auth.resetUpdateError }, 500);
   }
 };

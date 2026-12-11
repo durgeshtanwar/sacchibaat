@@ -130,15 +130,16 @@ export async function recordPageView(params: {
       }
     }
 
-    // Purge hashes older than 35 days
-    await db.prepare(`DELETE FROM traffic_daily_uniques WHERE date < ?`).bind(cutoff35d).run();
+    // Probabilistically purge hashes older than 35 days (~2% of requests)
+    if (Math.random() < 0.02) {
+      await db.prepare(`DELETE FROM traffic_daily_uniques WHERE date < ?`).bind(cutoff35d).run();
+    }
   };
 
   try {
     await runTracking();
   } catch {
-    await ensureTrafficSchema(db);
-    await runTracking();
+    return { recorded: false };
   }
 
   return { recorded: true };

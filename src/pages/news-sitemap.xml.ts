@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { isModuleEnabled } from '../config/cms.config';
 import { NEWSROOM_CONFIG } from '../../newsroom.config';
 import { getAllArticles, articleUrl } from '../lib/newsData';
 import { getNewsroomSettings } from '../lib/newsroomSettings';
@@ -13,6 +14,9 @@ function escapeXml(str: string): string {
 }
 
 export const GET: APIRoute = async ({ url }) => {
+  if (!isModuleEnabled('articles')) {
+    return new Response('Not Found', { status: 404 });
+  }
   const origin = url.origin;
   const [articles, settings] = await Promise.all([getAllArticles(100), getNewsroomSettings()]);
   const cutoff = Date.now() - 48 * 60 * 60 * 1000;

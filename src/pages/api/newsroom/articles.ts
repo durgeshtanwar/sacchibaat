@@ -3,8 +3,6 @@ import { env } from 'cloudflare:workers';
 import { requireNewsroomAuth, jsonResponse } from '../../../lib/newsroomAuth';
 import { textToPortableText } from '../../../lib/portableText';
 import { toHinglishSlug } from '../../../lib/hinglishSlug';
-import { ensureLiveBlogSchema } from '../../../lib/liveUpdates';
-import { ensureRolesAndAuthorsSchema } from '../../../lib/authors';
 
 function slugify(input: string): string {
   return toHinglishSlug(input, 80);
@@ -27,8 +25,6 @@ export const GET: APIRoute = async ({ request, url }) => {
   if (!auth) return jsonResponse({ error: 'Unauthorized' }, 401);
 
   const e = env as any;
-  await ensureLiveBlogSchema(e.DB);
-  await ensureRolesAndAuthorsSchema(e.DB);
   const q = (url.searchParams.get('q') || '').trim();
   const status = (url.searchParams.get('status') || '').trim();
   const desk = (url.searchParams.get('desk') || '').trim();
@@ -80,8 +76,6 @@ export const POST: APIRoute = async ({ request }) => {
   if (!auth) return jsonResponse({ error: 'Unauthorized' }, 401);
 
   const e = env as any;
-  await ensureLiveBlogSchema(e.DB);
-  await ensureRolesAndAuthorsSchema(e.DB);
 
   const body = await request.json();
   const title = String(body.title || '').trim();
@@ -130,8 +124,6 @@ export const PATCH: APIRoute = async ({ request }) => {
   if (!auth) return jsonResponse({ error: 'Unauthorized' }, 401);
 
   const e = env as any;
-  await ensureLiveBlogSchema(e.DB);
-  await ensureRolesAndAuthorsSchema(e.DB);
 
   const body = await request.json();
   const id = String(body.id || '').trim();
@@ -299,7 +291,6 @@ export const DELETE: APIRoute = async ({ request }) => {
   if (!auth) return jsonResponse({ error: 'Unauthorized' }, 401);
 
   const e = env as any;
-  await ensureRolesAndAuthorsSchema(e.DB);
 
   const { id, permanent } = await request.json();
   if (!id) return jsonResponse({ error: 'Missing id' }, 400);

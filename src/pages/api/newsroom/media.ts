@@ -1,20 +1,10 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
-import { getBetterAuth } from '../../../lib/betterAuth';
-
-async function requireAuth(request: Request) {
-  try {
-    const auth = getBetterAuth(new URL(request.url).origin);
-    const session = await auth.api.getSession({ headers: request.headers });
-    return session?.user?.email ? session.user : null;
-  } catch {
-    return null;
-  }
-}
+import { requireNewsroomAuth, jsonResponse } from '../../../lib/newsroomAuth';
 
 export const GET: APIRoute = async ({ request, url }) => {
-  const user = await requireAuth(request);
-  if (!user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
+  const auth = await requireNewsroomAuth(request);
+  if (!auth) return jsonResponse({ error: 'Unauthorized' }, 401);
 
   const e = env as any;
   const q = (url.searchParams.get('q') || '').trim();
@@ -49,8 +39,8 @@ export const GET: APIRoute = async ({ request, url }) => {
 };
 
 export const POST: APIRoute = async ({ request }) => {
-  const user = await requireAuth(request);
-  if (!user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
+  const auth = await requireNewsroomAuth(request);
+  if (!auth) return jsonResponse({ error: 'Unauthorized' }, 401);
 
   const e = env as any;
   const fd = await request.formData();
@@ -98,8 +88,8 @@ export const POST: APIRoute = async ({ request }) => {
 };
 
 export const DELETE: APIRoute = async ({ request }) => {
-  const user = await requireAuth(request);
-  if (!user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
+  const auth = await requireNewsroomAuth(request);
+  if (!auth) return jsonResponse({ error: 'Unauthorized' }, 401);
 
   const e = env as any;
   const { id } = await request.json();

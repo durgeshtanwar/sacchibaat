@@ -1,0 +1,44 @@
+---
+import type { CmsBlockRecord } from '../../lib/headlessCms';
+
+interface Props {
+  block: CmsBlockRecord;
+}
+
+const { block } = Astro.props;
+---
+
+{block.items.length > 0 && (
+  <section class="tectra-block tectra-testimonials" aria-label={block.title}>
+    <h2>{block.title}</h2>
+    <div class="tectra-testi-grid">
+      {block.items.map((item) => (
+        <blockquote class="tectra-testi-card">
+          {item.body && <p class="tectra-testi-quote">“{item.body}”</p>}
+          <footer class="tectra-testi-author">
+            {item.media_url && <img src={item.media_url} alt={item.title} loading="lazy" />}
+            <div>
+              <strong>{item.title}</strong>
+              {item.subtitle && <span>{item.subtitle}</span>}
+            </div>
+          </footer>
+        </blockquote>
+      ))}
+    </div>
+  </section>
+)}
+
+<style>
+  .tectra-testimonials { margin: 28px 0; display: grid; gap: 16px; }
+  .tectra-testimonials h2 { margin: 0; font-size: 1.5rem; }
+  .tectra-testi-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .tectra-testi-card {
+    margin: 0; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;
+    background: #fff; display: grid; gap: 14px; align-content: space-between;
+  }
+  .tectra-testi-quote { margin: 0; color: #1e293b; line-height: 1.65; }
+  .tectra-testi-author { display: flex; align-items: center; gap: 10px; }
+  .tectra-testi-author img { width: 42px; height: 42px; border-radius: 999px; object-fit: cover; }
+  .tectra-testi-author strong { display: block; font-size: 14px; }
+  .tectra-testi-author span { display: block; font-size: 12px; color: #64748b; }
+</style>

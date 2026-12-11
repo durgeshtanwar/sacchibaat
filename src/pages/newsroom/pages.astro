@@ -1,0 +1,260 @@
+---
+import NewsroomLayout from '../../layouts/NewsroomLayout.astro';
+import { env } from 'cloudflare:workers';
+import { isModuleEnabled } from '../../config/cms.config';
+import { requireNewsroomAuth } from '../../lib/newsroomAuth';
+import { getCmsI18n } from '../../lib/cmsI18n';
+
+if (!isModuleEnabled('pages')) return new Response(null, { status: 404 });
+
+const auth = await requireNewsroomAuth(Astro.request, ['admin', 'editor']);
+if (!auth) return Astro.redirect('/sign-in?next=%2Fnewsroom%2Fpages');
+if (auth.forbidden) return Astro.redirect('/newsroom');
+
+const t = getCmsI18n();
+const db = (env as any).DB;
+let pages: any[] = [];
+let blocks: any[] = [];
+let forms: any[] = [];
+
+try {
+  const [pRes, bRes, fRes] = await Promise.all([
+    db.prepare(`SELECT id, slug, title, seo_title, seo_description, body_html, sections_json, status, updated_at FROM cms_pages ORDER BY updated_at DESC`).all(),
+    db.prepare(`SELECT slug, title, block_type FROM cms_blocks WHERE is_active = 1 ORDER BY title ASC`).all(),
+    db.prepare(`SELECT slug, title FROM cms_forms WHERE is_active = 1 ORDER BY title ASC`).all(),
+  ]);
+  pages = pRes?.results || [];
+  blocks = bRes?.results || [];
+  forms = fRes?.results || [];
+} catch {}
+---
+
+<NewsroomLayout title={t.adminTitles.pages} activeNav="pages">
+  <div class="cms-grid-2">
+    <section class="cms-panel">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <h2 style="margin:0; font-size:18px;" id="pg-form-title">Create / Edit Page</h2>
+        <button type="button" id="pg-reset-btn" class="cms-btn">+ New Page</button>
+      </div>
+      <form id="page-form" style="display:grid; gap:12px;">
+        <input type="hidden" id="pg-id" />
+        <div class="grid-2">
+          <div>
+            <label class="cms-label" for="pg-title">Page Title *</label>
+            <input id="pg-title" class="cms-input" required placeholder="e.g. About Us" />
+          </div>
+          <div>
+            <label class="cms-label" for="pg-slug">Slug *</label>
+            <input id="pg-slug" class="cms-input" required placeholder="e.g. about" />
+          </div>
+        </div>
+        <div class="grid-2">
+          <div>
+            <label class="cms-label" for="pg-seo-title">SEO Title</label>
+            <input id="pg-seo-title" class="cms-input" placeholder="Optional meta title" />
+          </div>
+          <div>
+            <label class="cms-label" for="pg-status">Status</label>
+            <select id="pg-status" class="cms-select">
+              <option value="published">Published</option>
+              <option value="draft">Draft</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="cms-label" for="pg-seo-desc">SEO Description</label>
+          <input id="pg-seo-desc" class="cms-input" placeholder="140-160 char meta description" />
+        </div>
+        <div>
+          <label class="cms-label" for="pg-body">Body Content (HTML)</label>
+          <textarea id="pg-body" class="cms-textarea" rows="6" placeholder="<p>Write page introduction or rich HTML...</p>"></textarea>
+        </div>
+
+        <div style="border-top:1px solid var(--cms-border); padding-top:12px;">
+          <label class="cms-label">Attached Blocks &amp; Forms (Ordered)</label>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+            <select id="pg-sec-kind" class="cms-select" style="width:120px;">
+              <option value="block">Block</option>
+              <option value="form">Form</option>
+            </select>
+            <select id="pg-sec-slug" class="cms-select" style="flex:1; min-width:180px;"></select>
+            <button type="button" id="pg-sec-add" class="cms-btn">Attach</button>
+          </div>
+          <div id="pg-sections-list" style="display:grid; gap:6px;"></div>
+        </div>
+
+        <div style="display:flex; gap:10px; align-items:center;">
+          <button type="submit" class="cms-btn cms-btn-primary">Save Page</button>
+          <span id="pg-msg" style="font-weight:700; color:var(--cms-pub-fg, #15803d);"></span>
+        </div>
+      </form>
+    </section>
+
+    <section class="cms-panel">
+      <h2 style="margin:0 0 12px; font-size:18px;">Saved Pages ({pages.length})</h2>
+      <div style="display:grid; gap:10px;">
+        {pages.length === 0 ? (
+          <p style="color:var(--cms-ink-muted); margin:0;">No pages created yet.</p>
+        ) : (
+          pages.map((p) => (
+            <div style="border:1px solid var(--cms-border); border-radius:10px; padding:12px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+              <div>
+                <strong>{p.title}</strong>
+                <div style="font-size:12px; color:var(--cms-ink-muted);">
+                  <code>/{p.slug}</code> • <span class={`cms-badge ${p.status === 'published' ? 'is-pub' : 'is-draft'}`}>{p.status}</span>
+                </div>
+              </div>
+              <div style="display:flex; gap:6px;">
+                <button
+                  type="button"
+                  class="cms-btn pg-edit-btn"
+                  data-page={JSON.stringify(p)}
+                >Edit</button>
+                <button
+                  type="button"
+                  class="cms-btn cms-btn-danger pg-del-btn"
+                  data-id={p.id}
+                >Delete</button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </section>
+  </div>
+
+  <script is:inline define:vars={{ blocks, forms }}>
+    const secKind = document.getElementById('pg-sec-kind');
+    const secSlug = document.getElementById('pg-sec-slug');
+    const secList = document.getElementById('pg-sections-list');
+    let attachedSections = [];
+
+    function renderSecOptions() {
+      const kind = secKind.value;
+      const list = kind === 'form' ? forms : blocks;
+      secSlug.innerHTML = list.length
+        ? list.map((x) => `<option value="${x.slug}">${x.title} (${x.slug})</option>`).join('')
+        : '<option value="">No items available</option>';
+    }
+
+    function renderAttached() {
+      if (!attachedSections.length) {
+        secList.innerHTML = '<small style="color:var(--cms-ink-muted);">No sections attached.</small>';
+        return;
+      }
+      secList.innerHTML = attachedSections
+        .map(
+          (s, i) => `
+          <div style="display:flex; justify-content:space-between; align-items:center; border:1px solid var(--cms-border); border-radius:8px; padding:6px 10px;">
+            <span><strong>${s.kind.toUpperCase()}</strong>: <code>${s.slug}</code></span>
+            <div style="display:flex; gap:4px;">
+              <button type="button" class="cms-btn" data-mv="${i}:-1">↑</button>
+              <button type="button" class="cms-btn" data-mv="${i}:1">↓</button>
+              <button type="button" class="cms-btn cms-btn-danger" data-rm="${i}">✕</button>
+            </div>
+          </div>`
+        )
+        .join('');
+    }
+
+    secList.addEventListener('click', (e) => {
+      const mv = e.target.getAttribute('data-mv');
+      const rm = e.target.getAttribute('data-rm');
+      if (mv) {
+        const [idxStr, dirStr] = mv.split(':');
+        const idx = Number(idxStr);
+        const target = idx + Number(dirStr);
+        if (target >= 0 && target < attachedSections.length) {
+          const tmp = attachedSections[idx];
+          attachedSections[idx] = attachedSections[target];
+          attachedSections[target] = tmp;
+          renderAttached();
+        }
+      } else if (rm !== null) {
+        attachedSections.splice(Number(rm), 1);
+        renderAttached();
+      }
+    });
+
+    document.getElementById('pg-sec-add')?.addEventListener('click', () => {
+      if (!secSlug.value) return;
+      attachedSections.push({ kind: secKind.value, slug: secSlug.value });
+      renderAttached();
+    });
+
+    secKind?.addEventListener('change', renderSecOptions);
+    renderSecOptions();
+    renderAttached();
+
+    document.getElementById('pg-reset-btn')?.addEventListener('click', () => {
+      document.getElementById('pg-id').value = '';
+      document.getElementById('pg-title').value = '';
+      document.getElementById('pg-slug').value = '';
+      document.getElementById('pg-seo-title').value = '';
+      document.getElementById('pg-seo-desc').value = '';
+      document.getElementById('pg-body').value = '';
+      document.getElementById('pg-status').value = 'published';
+      attachedSections = [];
+      renderAttached();
+    });
+
+    document.querySelectorAll('.pg-edit-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = JSON.parse(btn.getAttribute('data-page') || '{}');
+        document.getElementById('pg-id').value = p.id || '';
+        document.getElementById('pg-title').value = p.title || '';
+        document.getElementById('pg-slug').value = p.slug || '';
+        document.getElementById('pg-seo-title').value = p.seo_title || '';
+        document.getElementById('pg-seo-desc').value = p.seo_description || '';
+        document.getElementById('pg-body').value = p.body_html || '';
+        document.getElementById('pg-status').value = p.status || 'published';
+        try {
+          attachedSections = JSON.parse(p.sections_json || '[]');
+        } catch {
+          attachedSections = [];
+        }
+        renderAttached();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+
+    document.querySelectorAll('.pg-del-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Delete this page?')) return;
+        await fetch('/api/newsroom/pages', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: btn.getAttribute('data-id') }),
+        });
+        window.location.reload();
+      });
+    });
+
+    document.getElementById('page-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('pg-msg');
+      msg.textContent = 'Saving...';
+      const res = await fetch('/api/newsroom/pages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: document.getElementById('pg-id').value,
+          title: document.getElementById('pg-title').value,
+          slug: document.getElementById('pg-slug').value,
+          seo_title: document.getElementById('pg-seo-title').value,
+          seo_description: document.getElementById('pg-seo-desc').value,
+          body_html: document.getElementById('pg-body').value,
+          status: document.getElementById('pg-status').value,
+          sections: attachedSections,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        msg.textContent = 'Saved!';
+        window.location.reload();
+      } else {
+        msg.textContent = data.error || 'Error saving page';
+      }
+    });
+  </script>
+</NewsroomLayout>

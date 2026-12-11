@@ -4,6 +4,19 @@ import { D1Dialect } from 'kysely-d1';
 import { env } from 'cloudflare:workers';
 import { NEWSROOM_CONFIG } from '../../newsroom.config';
 
+function resolveAuthSecret(e: any): string {
+  const configured = typeof e?.BETTER_AUTH_SECRET === 'string' ? e.BETTER_AUTH_SECRET.trim() : '';
+  if (configured) return configured;
+  if (import.meta.env.DEV) {
+    const g = globalThis as any;
+    if (!g.__tectromDevAuthSecret) {
+      g.__tectromDevAuthSecret = crypto.randomUUID();
+    }
+    return g.__tectromDevAuthSecret;
+  }
+  throw new Error('Missing BETTER_AUTH_SECRET environment variable in production.');
+}
+
 export function getBetterAuth(baseURL?: string) {
   const e = env as any;
   const db = new Kysely({
@@ -24,7 +37,7 @@ export function getBetterAuth(baseURL?: string) {
       db,
       type: 'sqlite',
     },
-    secret: e.BETTER_AUTH_SECRET || 'dev-better-auth-secret-change-in-prod',
+    secret: resolveAuthSecret(e),
     baseURL: baseURL || e.BETTER_AUTH_URL || NEWSROOM_CONFIG.siteUrl,
     trustedOrigins: origins,
     user: {
