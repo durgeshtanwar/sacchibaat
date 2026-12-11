@@ -1,11 +1,11 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
-import { requireNewsroomAuth, jsonResponse } from '../../../lib/newsroomAuth';
+import { requireNewsroomRole, jsonResponse } from '../../../lib/newsroomAuth';
 import { ensureTrafficSchema } from '../../../lib/trafficAnalytics';
 
 export const POST: APIRoute = async ({ request }) => {
-  const user = await requireNewsroomAuth(request);
-  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  const { errorResponse } = await requireNewsroomRole(request, ['admin']);
+  if (errorResponse) return errorResponse;
 
   const e = env as any;
   const body = await request.json();

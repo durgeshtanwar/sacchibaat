@@ -6,7 +6,9 @@ interface Props {
 }
 
 const { editPostId } = Astro.props;
-const user = await requireNewsroomAuth(Astro.request);
+const auth = await requireNewsroomAuth(Astro.request);
+const user = auth?.user;
+const isAdmin = auth?.role === 'admin';
 ---
 
 {user && (
@@ -20,10 +22,10 @@ const user = await requireNewsroomAuth(Astro.request);
             ✎ संपादित करें (Edit)
           </a>
         )}
-        <a href="/newsroom/google" class="wp-ab-link wp-ab-hide-sm">Google Kit</a>
+        {isAdmin && <a href="/newsroom/google" class="wp-ab-link wp-ab-hide-sm">Google Kit</a>}
       </div>
       <div class="wp-admin-bar__right">
-        <span class="wp-ab-user wp-ab-hide-sm">{user.email}</span>
+        <span class="wp-ab-user wp-ab-hide-sm">{auth?.email}</span>
         <button type="button" id="wp-ab-logout" class="wp-ab-btn">लॉगआउट</button>
       </div>
     </div>

@@ -2,16 +2,28 @@
 import NewsroomLayout from '../../../layouts/NewsroomLayout.astro';
 import ArticleEditor from '../../../components/ArticleEditor.astro';
 import { env } from 'cloudflare:workers';
+import { requireNewsroomAuth } from '../../../lib/newsroomAuth';
+import { getAllBylines } from '../../../lib/authors';
 
+const auth = await requireNewsroomAuth(Astro.request);
+const e = env as any;
 let desks: any[] = [];
+let bylines: any[] = [];
 try {
-  const res = await (env as any).DB.prepare(
+  const res = await e.DB.prepare(
     `SELECT id, label AS name, slug FROM taxonomies WHERE name = 'category' ORDER BY sort_order ASC, label ASC`
   ).all();
   desks = res.results || [];
+  bylines = await getAllBylines(e.DB);
 } catch {}
 ---
 
 <NewsroomLayout title="नई खबर लिखें" activeNav="compose">
-  <ArticleEditor mode="create" desks={desks} />
+  <ArticleEditor
+    mode="create"
+    desks={desks}
+    bylines={bylines}
+    defaultBylineId={auth?.bylineId || ''}
+    userRole={auth?.role || 'admin'}
+  />
 </NewsroomLayout>

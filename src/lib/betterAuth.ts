@@ -2,6 +2,7 @@ import { betterAuth } from 'better-auth';
 import { Kysely } from 'kysely';
 import { D1Dialect } from 'kysely-d1';
 import { env } from 'cloudflare:workers';
+import { NEWSROOM_CONFIG } from '../../newsroom.config';
 
 export function getBetterAuth(baseURL?: string) {
   const e = env as any;
@@ -10,6 +11,13 @@ export function getBetterAuth(baseURL?: string) {
   });
 
   const hasGoogle = Boolean(e.GOOGLE_CLIENT_ID && e.GOOGLE_CLIENT_SECRET);
+  const origins = Array.from(
+    new Set([
+      ...(baseURL ? [baseURL] : []),
+      NEWSROOM_CONFIG.siteUrl,
+      ...NEWSROOM_CONFIG.trustedOrigins,
+    ])
+  );
 
   return betterAuth({
     database: {
@@ -17,15 +25,15 @@ export function getBetterAuth(baseURL?: string) {
       type: 'sqlite',
     },
     secret: e.BETTER_AUTH_SECRET || 'dev-better-auth-secret-change-in-prod',
-    baseURL: baseURL || e.BETTER_AUTH_URL || 'https://sacchi-baat-site.durgeshprojects.workers.dev',
-    trustedOrigins: [
-      'https://sacchi-baat-site.durgeshprojects.workers.dev',
-      'https://sacchibaat.in',
-      'https://www.sacchibaat.in',
-      'http://localhost:4321',
-      'http://localhost:4322',
-    ],
-    user: { modelName: 'ba_user' },
+    baseURL: baseURL || e.BETTER_AUTH_URL || NEWSROOM_CONFIG.siteUrl,
+    trustedOrigins: origins,
+    user: {
+      modelName: 'ba_user',
+      additionalFields: {
+        role: { type: 'string', defaultValue: 'admin', required: false },
+        bylineId: { type: 'string', fieldName: 'byline_id', required: false },
+      },
+    },
     session: { modelName: 'ba_session' },
     account: { modelName: 'ba_account' },
     verification: { modelName: 'ba_verification' },

@@ -4,21 +4,29 @@ import ArticleEditor from '../../../components/ArticleEditor.astro';
 import { env } from 'cloudflare:workers';
 import { portableTextToEditableHtml } from '../../../lib/portableText';
 import { isPostLive } from '../../../lib/liveUpdates';
+import { requireNewsroomAuth } from '../../../lib/newsroomAuth';
+import { ensureRolesAndAuthorsSchema, getAllBylines } from '../../../lib/authors';
 
 const { id } = Astro.params;
 const e = env as any;
+const auth = await requireNewsroomAuth(Astro.request);
 
 let desks: any[] = [];
+let bylines: any[] = [];
 let articleData: any = null;
+let forbiddenEdit = false;
 
 try {
+  await ensureRolesAndAuthorsSchema(e.DB);
   const deskRes = await e.DB.prepare(
     `SELECT id, label AS name, slug FROM taxonomies WHERE name = 'category' ORDER BY sort_order ASC, label ASC`
   ).all();
   desks = deskRes.results || [];
+  bylines = await getAllBylines(e.DB);
 
   const row = await e.DB.prepare(
-    `SELECT p.id, p.title, p.slug, p.excerpt, p.content, p.status, p.featured_image, p.published_at, p.created_at
+    `SELECT p.id, p.title, p.slug, p.excerpt, p.content, p.status, p.featured_image,
+            p.published_at, p.created_at, p.primary_byline_id, p.author_user_id
      FROM ec_posts p
      WHERE p.id = ? AND p.deleted_at IS NULL
      LIMIT 1`
@@ -27,49 +35,69 @@ try {
     .first();
 
   if (row) {
-    const catRes = await e.DB.prepare(
-      `SELECT ct.taxonomy_id
-       FROM content_taxonomies ct
-       JOIN taxonomies t ON t.id = ct.taxonomy_id
-       WHERE ct.collection = 'posts' AND ct.entry_id = ? AND t.name = 'category'`
-    )
-      .bind(String(id))
-      .all();
-    const deskIds = (catRes?.results || []).map((c: any) => String(c.taxonomy_id));
-    let imgUrl = '';
-    const rawImg = String(row.featured_image || '');
-    try {
-      const parsed = JSON.parse(rawImg);
-      imgUrl = parsed?.src || parsed?.url || '';
-    } catch {
-      imgUrl = rawImg;
+    if (
+      auth &&
+      (auth.role === 'author' || auth.role === 'contributor') &&
+      String(row.author_user_id || '') !== auth.id
+    ) {
+      forbiddenEdit = true;
+    } else {
+      const catRes = await e.DB.prepare(
+        `SELECT ct.taxonomy_id
+         FROM content_taxonomies ct
+         JOIN taxonomies t ON t.id = ct.taxonomy_id
+         WHERE ct.collection = 'posts' AND ct.entry_id = ? AND t.name = 'category'`
+      )
+        .bind(String(id))
+        .all();
+      const deskIds = (catRes?.results || []).map((c: any) => String(c.taxonomy_id));
+      let imgUrl = '';
+      const rawImg = String(row.featured_image || '');
+      try {
+        const parsed = JSON.parse(rawImg);
+        imgUrl = parsed?.src || parsed?.url || '';
+      } catch {
+        imgUrl = rawImg;
+      }
+      const dateStr = String(row.published_at || row.created_at || '').slice(0, 10);
+      const [yr, mo, dy] = dateStr.split('-');
+      const slugVal = String(row.slug || '');
+      const viewUrl = yr && mo && dy && slugVal ? `/${yr}/${mo}/${dy}/${slugVal}` : (slugVal ? `/posts/${slugVal}` : '');
+      const isLive = await isPostLive(String(id));
+      articleData = {
+        id: String(row.id),
+        title: String(row.title || ''),
+        slug: slugVal,
+        view_url: viewUrl,
+        dek: String(row.excerpt || ''),
+        content: portableTextToEditableHtml(String(row.content || '')),
+        status: String(row.status || 'published'),
+        is_live: isLive ? 1 : 0,
+        desk_id: deskIds[0] || '',
+        desk_ids: deskIds,
+        byline_id: String(row.primary_byline_id || ''),
+        featured_image_json: rawImg.startsWith('{') ? rawImg : '',
+        featured_image_url: imgUrl,
+      };
     }
-    const dateStr = String(row.published_at || row.created_at || '').slice(0, 10);
-    const [yr, mo, dy] = dateStr.split('-');
-    const slugVal = String(row.slug || '');
-    const viewUrl = yr && mo && dy && slugVal ? `/${yr}/${mo}/${dy}/${slugVal}` : (slugVal ? `/posts/${slugVal}` : '');
-    const isLive = await isPostLive(String(id));
-    articleData = {
-      id: String(row.id),
-      title: String(row.title || ''),
-      slug: slugVal,
-      view_url: viewUrl,
-      dek: String(row.excerpt || ''),
-      content: portableTextToEditableHtml(String(row.content || '')),
-      status: String(row.status || 'published'),
-      is_live: isLive ? 1 : 0,
-      desk_id: deskIds[0] || '',
-      desk_ids: deskIds,
-      featured_image_json: rawImg.startsWith('{') ? rawImg : '',
-      featured_image_url: imgUrl,
-    };
   }
 } catch {}
 ---
 
 <NewsroomLayout title="खबर संपादित करें" activeNav="articles">
-  {articleData ? (
-    <ArticleEditor mode="edit" article={articleData} desks={desks} />
+  {forbiddenEdit ? (
+    <div class="cms-panel">
+      <p>आपको केवल अपनी खबरों को संपादित करने की अनुमति है। <a href="/newsroom" style="color:var(--accent-ochre, var(--accent-crimson, #b45309));font-weight:700;">वापस जाएं →</a></p>
+    </div>
+  ) : articleData ? (
+    <ArticleEditor
+      mode="edit"
+      article={articleData}
+      desks={desks}
+      bylines={bylines}
+      defaultBylineId={auth?.bylineId || ''}
+      userRole={auth?.role || 'admin'}
+    />
   ) : (
     <div class="cms-panel">
       <p>यह खबर नहीं मिली। <a href="/newsroom" style="color:var(--accent-ochre, var(--accent-crimson, #b45309));font-weight:700;">वापस जाएं →</a></p>

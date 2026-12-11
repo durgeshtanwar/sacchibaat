@@ -1,0 +1,389 @@
+---
+import NewsroomLayout from '../../layouts/NewsroomLayout.astro';
+import MediaPickerModal from '../../components/MediaPickerModal.astro';
+import { env } from 'cloudflare:workers';
+import { requireNewsroomAuth } from '../../lib/newsroomAuth';
+import { ensureRolesAndAuthorsSchema, getAllBylines } from '../../lib/authors';
+
+const auth = await requireNewsroomAuth(Astro.request, ['admin']);
+if (!auth) {
+  return Astro.redirect('/sign-in?next=%2Fnewsroom%2Fusers');
+}
+if (auth.forbidden) {
+  return Astro.redirect('/newsroom');
+}
+
+const e = env as any;
+let users: any[] = [];
+let bylines: any[] = [];
+
+try {
+  await ensureRolesAndAuthorsSchema(e.DB);
+  const usersRes = await e.DB.prepare(
+    `SELECT u.id, u.name, u.email, COALESCE(u.role, 'admin') AS role, u.byline_id,
+            b.display_name AS byline_name, u.createdAt
+     FROM ba_user u
+     LEFT JOIN _emdash_bylines b ON b.id = u.byline_id
+     ORDER BY u.createdAt ASC`
+  ).all();
+  users = usersRes?.results || [];
+  bylines = await getAllBylines(e.DB);
+} catch {}
+---
+
+<NewsroomLayout title="टीम और लेखक (Users & Authors)" activeNav="users">
+  <div class="users-tabs">
+    <button type="button" class="cms-btn cms-btn-primary u-tab-btn is-active" data-tab="team">टीम सदस्य (Team &amp; Roles)</button>
+    <button type="button" class="cms-btn u-tab-btn" data-tab="bylines">लेखक बाइलाइन (Bylines &amp; Reporters)</button>
+  </div>
+
+  <!-- TAB 1: TEAM MEMBERS -->
+  <section id="tab-panel-team" class="u-tab-panel">
+    <div class="cms-panel">
+      <h2 class="panel-title">नया टीम सदस्य जोड़ें (Add User)</h2>
+      <form id="add-user-form" class="users-form-grid">
+        <div>
+          <label class="cms-label" for="u-name">पूरा नाम *</label>
+          <input id="u-name" class="cms-input" type="text" required placeholder="जैसे: राजेश शर्मा" />
+        </div>
+        <div>
+          <label class="cms-label" for="u-email">ईमेल *</label>
+          <input id="u-email" class="cms-input" type="email" required placeholder="reporter@domain.com" />
+        </div>
+        <div>
+          <label class="cms-label" for="u-password">पासवर्ड (न्यूनतम 8 अक्षर) *</label>
+          <input id="u-password" class="cms-input" type="password" required minlength="8" placeholder="••••••••" />
+        </div>
+        <div>
+          <label class="cms-label" for="u-role">भूमिका (Role)</label>
+          <select id="u-role" class="cms-select">
+            <option value="editor">Editor (सभी खबरें + श्रेणियां)</option>
+            <option value="author" selected>Author (स्वयं की खबरें लिखें व प्रकाशित करें)</option>
+            <option value="contributor">Contributor (केवल ड्राफ्ट / Review के लिए भेजें)</option>
+            <option value="admin">Admin (पूर्ण नियंत्रण)</option>
+          </select>
+        </div>
+        <div>
+          <label class="cms-label" for="u-designation">पदनाम (Byline Designation)</label>
+          <input id="u-designation" class="cms-input" type="text" placeholder="जैसे: वरिष्ठ संवाददाता" />
+        </div>
+        <div>
+          <label class="cms-label" for="u-byline-link">मौजूदा बाइलाइन से जोड़ें (वैकल्पिक)</label>
+          <select id="u-byline-link" class="cms-select">
+            <option value="">-- स्वतः नई बाइलाइन बनाएं --</option>
+            {bylines.map((b) => (
+              <option value={b.id}>{b.display_name} ({b.slug})</option>
+            ))}
+          </select>
+        </div>
+        <div class="users-form-actions">
+          <button type="submit" class="cms-btn cms-btn-primary">टीम सदस्य जोड़ें</button>
+          <span id="u-create-msg" class="form-msg"></span>
+        </div>
+      </form>
+    </div>
+
+    <div class="cms-panel" style="padding: 0; overflow-x: auto;">
+      <table class="cms-table">
+        <thead>
+          <tr>
+            <th>नाम व ईमेल</th>
+            <th>भूमिका (Role)</th>
+            <th>लिंक्ड बाइलाइन (Public Author)</th>
+            <th>कार्रवाई</th>
+          </tr>
+        </thead>
+        <tbody id="users-tbody">
+          {users.map((u) => (
+            <tr data-id={u.id}>
+              <td>
+                <strong>{u.name}</strong>
+                {u.id === auth.id && <span class="self-pill">आप</span>}
+                <div style="font-size: 12.5px; color: var(--ink-muted);">{u.email}</div>
+              </td>
+              <td>
+                <select class="cms-select row-role-select" data-id={u.id} style="min-width: 150px;">
+                  <option value="admin" selected={u.role === 'admin'}>Admin</option>
+                  <option value="editor" selected={u.role === 'editor'}>Editor</option>
+                  <option value="author" selected={u.role === 'author'}>Author</option>
+                  <option value="contributor" selected={u.role === 'contributor'}>Contributor</option>
+                </select>
+              </td>
+              <td>
+                <select class="cms-select row-byline-select" data-id={u.id} style="min-width: 170px;">
+                  <option value="">— कोई नहीं —</option>
+                  {bylines.map((b) => (
+                    <option value={b.id} selected={u.byline_id === b.id}>{b.display_name}</option>
+                  ))}
+                </select>
+              </td>
+              <td>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button type="button" class="cms-btn save-user-btn" data-id={u.id}>Save</button>
+                  <button type="button" class="cms-btn reset-pw-btn" data-id={u.id}>Password</button>
+                  {u.id !== auth.id && (
+                    <button type="button" class="cms-btn cms-btn-danger delete-user-btn" data-id={u.id}>Remove</button>
+                  )}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- TAB 2: BYLINES & REPORTERS -->
+  <section id="tab-panel-bylines" class="u-tab-panel" style="display:none;">
+    <div class="cms-panel">
+      <h2 class="panel-title">लेखक / संवाददाता बाइलाइन जोड़ें या संपादित करें</h2>
+      <form id="byline-form" class="users-form-grid">
+        <input id="b-id" type="hidden" value="" />
+        <div>
+          <label class="cms-label" for="b-name">प्रदर्शित नाम (Display Name) *</label>
+          <input id="b-name" class="cms-input" type="text" required placeholder="जैसे: ब्यूरो रिपोर्ट / अनीता वर्मा" />
+        </div>
+        <div>
+          <label class="cms-label" for="b-slug">URL स्लग (वैकल्पिक)</label>
+          <input id="b-slug" class="cms-input" type="text" placeholder="anita-verma" />
+        </div>
+        <div>
+          <label class="cms-label" for="b-designation">पदनाम (Designation)</label>
+          <input id="b-designation" class="cms-input" type="text" placeholder="वरिष्ठ संवाददाता / मुख्य संपादक" />
+        </div>
+        <div>
+          <label class="cms-label" for="b-avatar">प्रोफ़ाइल फोटो URL</label>
+          <div style="display:flex; gap:6px;">
+            <input id="b-avatar" class="cms-input" type="text" placeholder="https://... या /api/media/..." />
+            <button type="button" id="b-pick-avatar" class="cms-btn">लाइब्रेरी</button>
+          </div>
+        </div>
+        <div style="grid-column: 1 / -1;">
+          <label class="cms-label" for="b-bio">संक्षिप्त परिचय (Bio)</label>
+          <textarea id="b-bio" class="cms-textarea" rows="2" placeholder="लेखक का संक्षिप्त परिचय..."></textarea>
+        </div>
+        <div class="users-form-actions">
+          <button type="submit" class="cms-btn cms-btn-primary">बाइलाइन सहेजें</button>
+          <button type="button" id="b-reset-btn" class="cms-btn">नया फॉर्म</button>
+          <span id="b-msg" class="form-msg"></span>
+        </div>
+      </form>
+    </div>
+
+    <div class="cms-panel" style="padding: 0; overflow-x: auto;">
+      <table class="cms-table">
+        <thead>
+          <tr>
+            <th>लेखक (Author)</th>
+            <th>पदनाम</th>
+            <th>स्लग</th>
+            <th>कार्रवाई</th>
+          </tr>
+        </thead>
+        <tbody id="bylines-tbody">
+          {bylines.map((b) => (
+            <tr
+              data-id={b.id}
+              data-name={b.display_name}
+              data-slug={b.slug}
+              data-designation={b.designation}
+              data-bio={b.bio}
+              data-avatar={b.avatar_url}
+            >
+              <td>
+                <div style="display:flex; align-items:center; gap:10px;">
+                  {b.avatar_url && (
+                    <img src={b.avatar_url} alt={b.display_name} style="width:32px; height:32px; border-radius:50%; object-fit:cover;" />
+                  )}
+                  <strong>{b.display_name}</strong>
+                </div>
+              </td>
+              <td>{b.designation || '—'}</td>
+              <td><code>/author/{b.slug}</code></td>
+              <td>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button type="button" class="cms-btn edit-byline-btn">Edit</button>
+                  <a href={`/author/${b.slug}`} target="_blank" rel="noopener noreferrer" class="cms-btn">View</a>
+                  <button type="button" class="cms-btn cms-btn-danger delete-byline-btn" data-id={b.id}>Delete</button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <MediaPickerModal />
+</NewsroomLayout>
+
+<script is:inline>
+  // Tab switching
+  document.querySelectorAll('.u-tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.getAttribute('data-tab');
+      document.querySelectorAll('.u-tab-btn').forEach((b) => {
+        const active = b.getAttribute('data-tab') === target;
+        b.classList.toggle('is-active', active);
+        b.classList.toggle('cms-btn-primary', active);
+      });
+      document.getElementById('tab-panel-team').style.display = target === 'team' ? 'block' : 'none';
+      document.getElementById('tab-panel-bylines').style.display = target === 'bylines' ? 'block' : 'none';
+    });
+  });
+
+  // Create team user
+  document.getElementById('add-user-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('u-create-msg');
+    msg.textContent = 'सहेजा जा रहा है...';
+    const payload = {
+      name: document.getElementById('u-name').value.trim(),
+      email: document.getElementById('u-email').value.trim(),
+      password: document.getElementById('u-password').value,
+      role: document.getElementById('u-role').value,
+      designation: document.getElementById('u-designation').value.trim(),
+      byline_id: document.getElementById('u-byline-link').value || undefined,
+    };
+    const res = await fetch('/api/newsroom/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      msg.textContent = data.error || 'त्रुटि हुई।';
+      return;
+    }
+    window.location.reload();
+  });
+
+  // Table actions for users
+  document.getElementById('users-tbody')?.addEventListener('click', async (ev) => {
+    const target = ev.target;
+    if (!(target instanceof HTMLElement)) return;
+    const id = target.dataset.id;
+    if (!id) return;
+    const tr = target.closest('tr');
+
+    if (target.classList.contains('save-user-btn')) {
+      const role = tr?.querySelector('.row-role-select')?.value;
+      const byline_id = tr?.querySelector('.row-byline-select')?.value || '';
+      target.textContent = 'Saving...';
+      const res = await fetch('/api/newsroom/users', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, role, byline_id }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        alert(data.error || 'अपडेट विफल।');
+        target.textContent = 'Save';
+        return;
+      }
+      target.textContent = 'Saved ✓';
+      setTimeout(() => { target.textContent = 'Save'; }, 1200);
+    } else if (target.classList.contains('reset-pw-btn')) {
+      const pw = prompt('नया पासवर्ड डालें (कम से कम 8 अक्षर):');
+      if (!pw) return;
+      const res = await fetch('/api/newsroom/users', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, action: 'reset_password', password: pw }),
+      });
+      const data = await res.json();
+      alert(data.ok ? 'पासवर्ड सफलतापूर्वक बदल दिया गया।' : (data.error || 'त्रुटि हुई।'));
+    } else if (target.classList.contains('delete-user-btn')) {
+      if (!confirm('क्या आप वाकई इस उपयोगकर्ता को हटाना चाहते हैं?')) return;
+      const res = await fetch('/api/newsroom/users', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        alert(data.error || 'हटाने में त्रुटि।');
+        return;
+      }
+      window.location.reload();
+    }
+  });
+
+  // Byline form
+  document.getElementById('b-pick-avatar')?.addEventListener('click', () => {
+    window.openMediaPicker?.((media) => {
+      document.getElementById('b-avatar').value = media.src;
+    });
+  });
+
+  document.getElementById('b-reset-btn')?.addEventListener('click', () => {
+    document.getElementById('b-id').value = '';
+    document.getElementById('b-name').value = '';
+    document.getElementById('b-slug').value = '';
+    document.getElementById('b-designation').value = '';
+    document.getElementById('b-avatar').value = '';
+    document.getElementById('b-bio').value = '';
+  });
+
+  document.getElementById('byline-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('b-msg');
+    msg.textContent = 'सहेजा जा रहा है...';
+    const res = await fetch('/api/newsroom/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'upsert_byline',
+        id: document.getElementById('b-id').value || undefined,
+        display_name: document.getElementById('b-name').value.trim(),
+        slug: document.getElementById('b-slug').value.trim(),
+        designation: document.getElementById('b-designation').value.trim(),
+        avatar_url: document.getElementById('b-avatar').value.trim(),
+        bio: document.getElementById('b-bio').value.trim(),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      msg.textContent = data.error || 'त्रुटि हुई।';
+      return;
+    }
+    window.location.reload();
+  });
+
+  document.getElementById('bylines-tbody')?.addEventListener('click', async (ev) => {
+    const target = ev.target;
+    if (!(target instanceof HTMLElement)) return;
+    const tr = target.closest('tr');
+    if (target.classList.contains('edit-byline-btn') && tr) {
+      document.getElementById('b-id').value = tr.dataset.id || '';
+      document.getElementById('b-name').value = tr.dataset.name || '';
+      document.getElementById('b-slug').value = tr.dataset.slug || '';
+      document.getElementById('b-designation').value = tr.dataset.designation || '';
+      document.getElementById('b-avatar').value = tr.dataset.avatar || '';
+      document.getElementById('b-bio').value = tr.dataset.bio || '';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (target.classList.contains('delete-byline-btn')) {
+      if (!confirm('क्या आप इस बाइलाइन को हटाना चाहते हैं?')) return;
+      const res = await fetch('/api/newsroom/users', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete_byline', id: target.dataset.id }),
+      });
+      const data = await res.json();
+      if (data.ok) window.location.reload();
+    }
+  });
+</script>
+
+<style>
+  .users-tabs { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+  .u-tab-panel { display: grid; gap: 18px; }
+  .panel-title { font-family: var(--font-display); font-size: 16px; margin: 0 0 14px; }
+  .users-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .users-form-actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .form-msg { font-size: 13px; font-weight: 700; color: var(--brand-emerald, #14532d); }
+  .self-pill { display: inline-block; margin-left: 6px; padding: 1px 6px; font-size: 11px; font-weight: 700; background: #e0f2fe; color: #0369a1; border-radius: 3px; }
+  @media (max-width: 720px) {
+    .users-form-grid { grid-template-columns: 1fr; }
+  }
+</style>

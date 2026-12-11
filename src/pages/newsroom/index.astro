@@ -4,19 +4,27 @@ import { env } from 'cloudflare:workers';
 import { NEWSROOM_CONFIG } from '../../../newsroom.config';
 import { getTrafficSummary } from '../../lib/trafficAnalytics';
 import { ensureLiveBlogSchema } from '../../lib/liveUpdates';
+import { requireNewsroomAuth } from '../../lib/newsroomAuth';
+import { ensureRolesAndAuthorsSchema, getAllBylines } from '../../lib/authors';
 
 const e = env as any;
+const auth = await requireNewsroomAuth(Astro.request);
+const currentUserId = auth?.id || '';
+const userRole = auth?.role || 'admin';
 const PAGE_SIZE = 30;
-let stats = { published: 0, drafts: 0, media: 0, ads: 0 };
+let stats = { published: 0, pending: 0, drafts: 0, media: 0, ads: 0 };
 let articles: any[] = [];
 let desks: any[] = [];
+let bylines: any[] = [];
 let totalCount = 0;
 
 try {
   await ensureLiveBlogSchema(e.DB);
+  await ensureRolesAndAuthorsSchema(e.DB);
   const row = await e.DB.prepare(
     `SELECT
        (SELECT COUNT(*) FROM ec_posts WHERE status='published' AND deleted_at IS NULL) AS published,
+       (SELECT COUNT(*) FROM ec_posts WHERE status='pending' AND deleted_at IS NULL) AS pending,
        (SELECT COUNT(*) FROM ec_posts WHERE status='draft' AND deleted_at IS NULL) AS drafts,
        (SELECT COUNT(*) FROM media) AS media,
        (SELECT COUNT(*) FROM ad_slots WHERE is_active=1) AS ads`
@@ -24,15 +32,18 @@ try {
   if (row) {
     stats = {
       published: Number(row.published ?? 0),
+      pending: Number(row.pending ?? 0),
       drafts: Number(row.drafts ?? 0),
       media: Number(row.media ?? 0),
       ads: Number(row.ads ?? 0),
     };
   }
-  totalCount = stats.published + stats.drafts;
+  totalCount = stats.published + stats.pending + stats.drafts;
 
   const listRes = await e.DB.prepare(
-    `SELECT p.id, p.title, p.slug, p.status, COALESCE(p.is_live, 0) AS is_live, p.published_at, p.created_at,
+    `SELECT p.id, p.title, p.slug, p.status, COALESCE(p.is_live, 0) AS is_live,
+            p.published_at, p.created_at, p.author_user_id, p.primary_byline_id,
+            b.display_name AS author_name,
             (SELECT t.slug FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
              WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category' LIMIT 1) AS desk_slug,
             (SELECT GROUP_CONCAT(t.label, ', ') FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
@@ -40,6 +51,7 @@ try {
             (SELECT GROUP_CONCAT(t.id, ',') FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
              WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category') AS desk_ids
      FROM ec_posts p
+     LEFT JOIN _emdash_bylines b ON b.id = p.primary_byline_id
      WHERE p.deleted_at IS NULL
      ORDER BY COALESCE(p.published_at, p.created_at) DESC
      LIMIT ?`
@@ -50,6 +62,7 @@ try {
     `SELECT id, label AS name, slug FROM taxonomies WHERE name = 'category' ORDER BY sort_order ASC, label ASC`
   ).all();
   desks = deskRes.results || [];
+  bylines = await getAllBylines(e.DB);
 } catch {
   // empty DB before init
 }
@@ -103,6 +116,10 @@ const availableDesks = desks.length > 0 ? desks : NEWSROOM_CONFIG.desks.map((d: 
         प्रकाशित (Published) <span class="tabular">({stats.published})</span>
       </button>
       <span class="wp-sep">|</span>
+      <button type="button" class="wp-status-tab" data-status-tab="pending">
+        समीक्षा हेतु (Pending) <span class="tabular">({stats.pending})</span>
+      </button>
+      <span class="wp-sep">|</span>
       <button type="button" class="wp-status-tab" data-status-tab="draft">
         ड्राफ्ट (Drafts) <span class="tabular">({stats.drafts})</span>
       </button>
@@ -119,6 +136,7 @@ const availableDesks = desks.length > 0 ? desks : NEWSROOM_CONFIG.desks.map((d: 
       <select id="status-filter" class="cms-select" style="max-width: 160px;">
         <option value="all">सभी स्थिति</option>
         <option value="published">Published</option>
+        <option value="pending">Pending Review</option>
         <option value="draft">Draft</option>
       </select>
       <button id="filter-btn" class="cms-btn" type="button">खोजें</button>
@@ -145,6 +163,10 @@ const availableDesks = desks.length > 0 ? desks : NEWSROOM_CONFIG.desks.map((d: 
             articles.map((a) => {
               const dateValue = String(a.published_at || a.created_at || '');
               const deskIds = String(a.desk_ids || '');
+              const canEdit = userRole === 'admin' || userRole === 'editor' || String(a.author_user_id || '') === currentUserId;
+              const canPublish = userRole !== 'contributor';
+              const statusLabel = a.status === 'published' ? 'Published' : a.status === 'pending' ? 'Pending Review' : 'Draft';
+              const statusCls = a.status === 'published' ? 'is-pub' : a.status === 'pending' ? 'is-pending' : 'is-draft';
               return (
                 <tr
                   class="wp-article-row"
@@ -155,27 +177,45 @@ const availableDesks = desks.length > 0 ? desks : NEWSROOM_CONFIG.desks.map((d: 
                   data-is-live={a.is_live ? '1' : '0'}
                   data-published-at={dateValue}
                   data-desk-ids={deskIds}
+                  data-byline-id={String(a.primary_byline_id || '')}
+                  data-author-user-id={String(a.author_user_id || '')}
                 >
                   <td>
                     <div class="wp-title-wrap">
-                      <a href={`/newsroom/articles/${a.id}`} class="wp-title-link">{a.title}</a>
+                      {canEdit ? (
+                        <a href={`/newsroom/articles/${a.id}`} class="wp-title-link">{a.title}</a>
+                      ) : (
+                        <span class="wp-title-link" style="cursor:default;">{a.title}</span>
+                      )}
                       {a.status === 'draft' && <span class="wp-draft-state"> — Draft</span>}
+                      {a.status === 'pending' && <span class="wp-pending-state"> — Pending Review</span>}
                       {Number(a.is_live) === 1 && <span class="wp-live-pill">LIVE</span>}
                     </div>
+                    {a.author_name && (
+                      <div style="font-size:12px; color:var(--ink-muted); margin-top:2px;">लेखक: {a.author_name}</div>
+                    )}
                     <div class="wp-row-actions">
-                      <a href={`/newsroom/articles/${a.id}`} class="wp-action-link">Edit</a>
-                      <span class="wp-sep">|</span>
-                      <button type="button" class="wp-action-btn quick-edit-btn" data-id={a.id}>Quick Edit</button>
-                      <span class="wp-sep">|</span>
-                      <button
-                        type="button"
-                        class="wp-action-btn toggle-status-btn"
-                        data-id={a.id}
-                        data-next={a.status === 'published' ? 'draft' : 'published'}
-                      >
-                        {a.status === 'published' ? 'Unpublish' : 'Publish'}
-                      </button>
-                      <span class="wp-sep">|</span>
+                      {canEdit && (
+                        <>
+                          <a href={`/newsroom/articles/${a.id}`} class="wp-action-link">Edit</a>
+                          <span class="wp-sep">|</span>
+                          <button type="button" class="wp-action-btn quick-edit-btn" data-id={a.id}>Quick Edit</button>
+                          <span class="wp-sep">|</span>
+                        </>
+                      )}
+                      {canEdit && canPublish && (
+                        <>
+                          <button
+                            type="button"
+                            class="wp-action-btn toggle-status-btn"
+                            data-id={a.id}
+                            data-next={a.status === 'published' ? 'draft' : 'published'}
+                          >
+                            {a.status === 'published' ? 'Unpublish' : 'Publish'}
+                          </button>
+                          <span class="wp-sep">|</span>
+                        </>
+                      )}
                       <a
                         href={`/posts/${a.slug}`}
                         target="_blank"
@@ -184,15 +224,17 @@ const availableDesks = desks.length > 0 ? desks : NEWSROOM_CONFIG.desks.map((d: 
                       >
                         View
                       </a>
-                      <span class="wp-sep">|</span>
-                      <button type="button" class="wp-action-btn is-danger delete-btn" data-id={a.id}>Trash</button>
+                      {canEdit && (
+                        <>
+                          <span class="wp-sep">|</span>
+                          <button type="button" class="wp-action-btn is-danger delete-btn" data-id={a.id}>Trash</button>
+                        </>
+                      )}
                     </div>
                   </td>
                   <td class="wp-col-cat">{a.desk_name || '—'}</td>
                   <td class="wp-col-status">
-                    <span class:list={['status-badge', a.status === 'published' ? 'is-pub' : 'is-draft']}>
-                      {a.status === 'published' ? 'Published' : 'Draft'}
-                    </span>
+                    <span class:list={['status-badge', statusCls]}>{statusLabel}</span>
                   </td>
                   <td class="tabular wp-col-date">{dateValue.slice(0, 16).replace('T', ' ')}</td>
                 </tr>
@@ -211,7 +253,7 @@ const availableDesks = desks.length > 0 ? desks : NEWSROOM_CONFIG.desks.map((d: 
   </section>
 </NewsroomLayout>
 
-<script is:inline define:vars={{ initialTotalPages: totalPages, pageSize: PAGE_SIZE, availableDesks }}>
+<script is:inline define:vars={{ initialTotalPages: totalPages, pageSize: PAGE_SIZE, availableDesks, bylines, currentUserId, userRole }}>
   const tbody = document.getElementById('articles-tbody');
   const qInput = document.getElementById('q-input');
   const deskFilter = document.getElementById('desk-filter');
@@ -258,7 +300,12 @@ const availableDesks = desks.length > 0 ? desks : NEWSROOM_CONFIG.desks.map((d: 
     const dateValue = String(a.published_at || a.created_at || '');
     const deskIds = String(a.desk_ids || '');
     const isDraft = a.status === 'draft';
+    const isPending = a.status === 'pending';
     const isLive = Number(a.is_live) === 1;
+    const canEdit = userRole === 'admin' || userRole === 'editor' || String(a.author_user_id || '') === currentUserId;
+    const canPublish = userRole !== 'contributor';
+    const statusLabel = isDraft ? 'Draft' : isPending ? 'Pending Review' : 'Published';
+    const statusCls = isDraft ? 'is-draft' : isPending ? 'is-pending' : 'is-pub';
     return `
       <tr
         class="wp-article-row"
@@ -269,33 +316,45 @@ const availableDesks = desks.length > 0 ? desks : NEWSROOM_CONFIG.desks.map((d: 
         data-is-live="${isLive ? '1' : '0'}"
         data-published-at="${escapeHtml(dateValue)}"
         data-desk-ids="${escapeHtml(deskIds)}"
+        data-byline-id="${escapeHtml(a.primary_byline_id || '')}"
+        data-author-user-id="${escapeHtml(a.author_user_id || '')}"
       >
         <td>
           <div class="wp-title-wrap">
-            <a href="/newsroom/articles/${escapeHtml(a.id)}" class="wp-title-link">${escapeHtml(a.title)}</a>
+            ${canEdit
+              ? `<a href="/newsroom/articles/${escapeHtml(a.id)}" class="wp-title-link">${escapeHtml(a.title)}</a>`
+              : `<span class="wp-title-link" style="cursor:default;">${escapeHtml(a.title)}</span>`}
             ${isDraft ? '<span class="wp-draft-state"> — Draft</span>' : ''}
+            ${isPending ? '<span class="wp-pending-state"> — Pending Review</span>' : ''}
             ${isLive ? '<span class="wp-live-pill">LIVE</span>' : ''}
           </div>
+          ${a.author_name ? `<div style="font-size:12px; color:var(--ink-muted); margin-top:2px;">लेखक: ${escapeHtml(a.author_name)}</div>` : ''}
           <div class="wp-row-actions">
-            <a href="/newsroom/articles/${escapeHtml(a.id)}" class="wp-action-link">Edit</a>
-            <span class="wp-sep">|</span>
-            <button type="button" class="wp-action-btn quick-edit-btn" data-id="${escapeHtml(a.id)}">Quick Edit</button>
-            <span class="wp-sep">|</span>
-            <button
-              type="button"
-              class="wp-action-btn toggle-status-btn"
-              data-id="${escapeHtml(a.id)}"
-              data-next="${isDraft ? 'published' : 'draft'}"
-            >${isDraft ? 'Publish' : 'Unpublish'}</button>
-            <span class="wp-sep">|</span>
+            ${canEdit ? `
+              <a href="/newsroom/articles/${escapeHtml(a.id)}" class="wp-action-link">Edit</a>
+              <span class="wp-sep">|</span>
+              <button type="button" class="wp-action-btn quick-edit-btn" data-id="${escapeHtml(a.id)}">Quick Edit</button>
+              <span class="wp-sep">|</span>
+            ` : ''}
+            ${canEdit && canPublish ? `
+              <button
+                type="button"
+                class="wp-action-btn toggle-status-btn"
+                data-id="${escapeHtml(a.id)}"
+                data-next="${a.status === 'published' ? 'draft' : 'published'}"
+              >${a.status === 'published' ? 'Unpublish' : 'Publish'}</button>
+              <span class="wp-sep">|</span>
+            ` : ''}
             <a href="/posts/${escapeHtml(a.slug)}" target="_blank" rel="noopener noreferrer" class="wp-action-link">View</a>
-            <span class="wp-sep">|</span>
-            <button type="button" class="wp-action-btn is-danger delete-btn" data-id="${escapeHtml(a.id)}">Trash</button>
+            ${canEdit ? `
+              <span class="wp-sep">|</span>
+              <button type="button" class="wp-action-btn is-danger delete-btn" data-id="${escapeHtml(a.id)}">Trash</button>
+            ` : ''}
           </div>
         </td>
         <td class="wp-col-cat">${escapeHtml(a.desk_name || '—')}</td>
         <td class="wp-col-status">
-          <span class="status-badge ${isDraft ? 'is-draft' : 'is-pub'}">${isDraft ? 'Draft' : 'Published'}</span>
+          <span class="status-badge ${statusCls}">${statusLabel}</span>
         </td>
         <td class="tabular wp-col-date">${escapeHtml(dateValue.slice(0, 16).replace('T', ' '))}</td>
       </tr>
@@ -307,8 +366,9 @@ const availableDesks = desks.length > 0 ? desks : NEWSROOM_CONFIG.desks.map((d: 
     const id = rowEl.dataset.id || '';
     const title = rowEl.dataset.title || '';
     const slug = rowEl.dataset.slug || '';
-    const status = rowEl.dataset.status === 'draft' ? 'draft' : 'published';
+    const status = rowEl.dataset.status || 'published';
     const isLive = rowEl.dataset.isLive === '1';
+    const currentBylineId = rowEl.dataset.bylineId || '';
     const publishedAt = toDatetimeLocal(rowEl.dataset.publishedAt || '');
     const selectedDesks = new Set(
       (rowEl.dataset.deskIds || '')
@@ -330,6 +390,12 @@ const availableDesks = desks.length > 0 ? desks : NEWSROOM_CONFIG.desks.map((d: 
         </label>
       `;
     }).join('');
+
+    const bylineOpts = (bylines || []).map((b) => `
+      <option value="${escapeHtml(b.id)}" ${String(b.id) === currentBylineId ? 'selected' : ''}>${escapeHtml(b.display_name)}</option>
+    `).join('');
+
+    const canPublish = userRole !== 'contributor';
 
     qeTr.innerHTML = `
       <td colspan="4">
@@ -360,13 +426,21 @@ const availableDesks = desks.length > 0 ? desks : NEWSROOM_CONFIG.desks.map((d: 
             </div>
             <div class="wp-qe-col">
               <label class="wp-qe-field">
+                <span>लेखक (Author)</span>
+                <select class="cms-select qe-byline">
+                  <option value="">-- संपादकीय डेस्क --</option>
+                  ${bylineOpts}
+                </select>
+              </label>
+              <label class="wp-qe-field">
                 <span>स्थिति (Status)</span>
                 <select class="cms-select qe-status">
-                  <option value="published" ${status === 'published' ? 'selected' : ''}>Published</option>
+                  ${canPublish ? `<option value="published" ${status === 'published' ? 'selected' : ''}>Published</option>` : ''}
+                  <option value="pending" ${status === 'pending' ? 'selected' : ''}>Pending Review</option>
                   <option value="draft" ${status === 'draft' ? 'selected' : ''}>Draft</option>
                 </select>
               </label>
-              <label class="wp-qe-check" style="margin-top: 12px;">
+              <label class="wp-qe-check" style="margin-top: 6px;">
                 <input type="checkbox" class="qe-live" ${isLive ? 'checked' : ''} />
                 <span>Live Updates (लाइव ब्लॉग)</span>
               </label>
@@ -457,6 +531,7 @@ const availableDesks = desks.length > 0 ? desks : NEWSROOM_CONFIG.desks.map((d: 
       const slugInput = qeRow.querySelector('.qe-slug');
       const dateInput = qeRow.querySelector('.qe-date');
       const statusInput = qeRow.querySelector('.qe-status');
+      const bylineInput = qeRow.querySelector('.qe-byline');
       const liveInput = qeRow.querySelector('.qe-live');
       const msgEl = qeRow.querySelector('.wp-qe-msg');
 
@@ -483,6 +558,7 @@ const availableDesks = desks.length > 0 ? desks : NEWSROOM_CONFIG.desks.map((d: 
             slug: slugInput?.value?.trim() || '',
             published_at: dateInput?.value || '',
             status: statusInput?.value || 'published',
+            byline_id: bylineInput?.value || '',
             is_live: Boolean(liveInput?.checked),
             desk_ids: deskIds,
           }),
@@ -577,6 +653,7 @@ const availableDesks = desks.length > 0 ? desks : NEWSROOM_CONFIG.desks.map((d: 
     text-decoration: underline;
   }
   .wp-draft-state { font-size: 13px; font-weight: 700; color: #92400e; }
+  .wp-pending-state { font-size: 13px; font-weight: 700; color: #1d4ed8; }
   .wp-live-pill {
     display: inline-block;
     margin-left: 6px;
@@ -653,6 +730,7 @@ const availableDesks = desks.length > 0 ? desks : NEWSROOM_CONFIG.desks.map((d: 
 
   .status-badge { display: inline-block; padding: 2px 8px; border-radius: 2px; font-family: var(--font-display); font-size: 12px; font-weight: 700; }
   .status-badge.is-pub { background: #dcfce7; color: #15803d; }
+  .status-badge.is-pending { background: #dbeafe; color: #1d4ed8; }
   .status-badge.is-draft { background: #fef3c7; color: #92400e; }
 
   @media (max-width: 900px) {

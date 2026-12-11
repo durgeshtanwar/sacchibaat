@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
-import { requireNewsroomAuth, jsonResponse } from '../../../lib/newsroomAuth';
+import { requireNewsroomAuth, requireNewsroomRole, jsonResponse } from '../../../lib/newsroomAuth';
 
 export const GET: APIRoute = async ({ request }) => {
   const user = await requireNewsroomAuth(request);
@@ -13,8 +13,8 @@ export const GET: APIRoute = async ({ request }) => {
 };
 
 export const POST: APIRoute = async ({ request }) => {
-  const user = await requireNewsroomAuth(request);
-  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  const { errorResponse } = await requireNewsroomRole(request, ['admin', 'editor']);
+  if (errorResponse) return errorResponse;
 
   const body = await request.json();
   const name = String(body.name || '').trim();
@@ -33,8 +33,8 @@ export const POST: APIRoute = async ({ request }) => {
 };
 
 export const DELETE: APIRoute = async ({ request }) => {
-  const user = await requireNewsroomAuth(request);
-  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  const { errorResponse } = await requireNewsroomRole(request, ['admin', 'editor']);
+  if (errorResponse) return errorResponse;
 
   const { id } = await request.json();
   if (!id) return jsonResponse({ error: 'Missing id' }, 400);

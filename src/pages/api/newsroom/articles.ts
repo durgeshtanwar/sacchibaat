@@ -4,17 +4,31 @@ import { requireNewsroomAuth, jsonResponse } from '../../../lib/newsroomAuth';
 import { textToPortableText } from '../../../lib/portableText';
 import { toHinglishSlug } from '../../../lib/hinglishSlug';
 import { ensureLiveBlogSchema } from '../../../lib/liveUpdates';
+import { ensureRolesAndAuthorsSchema } from '../../../lib/authors';
 
 function slugify(input: string): string {
   return toHinglishSlug(input, 80);
 }
 
+function resolveRequestedStatus(raw: unknown, role: string): 'published' | 'draft' | 'pending' {
+  const s = String(raw || '').trim().toLowerCase();
+  if (role === 'contributor') {
+    // Contributors cannot publish directly; 'published' is coerced to 'pending'
+    if (s === 'draft') return 'draft';
+    return 'pending';
+  }
+  if (s === 'draft') return 'draft';
+  if (s === 'pending') return 'pending';
+  return 'published';
+}
+
 export const GET: APIRoute = async ({ request, url }) => {
-  const user = await requireNewsroomAuth(request);
-  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  const auth = await requireNewsroomAuth(request);
+  if (!auth) return jsonResponse({ error: 'Unauthorized' }, 401);
 
   const e = env as any;
   await ensureLiveBlogSchema(e.DB);
+  await ensureRolesAndAuthorsSchema(e.DB);
   const q = (url.searchParams.get('q') || '').trim();
   const status = (url.searchParams.get('status') || '').trim();
   const desk = (url.searchParams.get('desk') || '').trim();
@@ -42,7 +56,9 @@ export const GET: APIRoute = async ({ request, url }) => {
   const totalPages = Math.max(1, Math.ceil(total / limit));
 
   const sql = `
-    SELECT p.id, p.title, p.slug, p.status, COALESCE(p.is_live, 0) AS is_live, p.published_at, p.created_at,
+    SELECT p.id, p.title, p.slug, p.status, COALESCE(p.is_live, 0) AS is_live,
+           p.published_at, p.created_at, p.author_user_id, p.primary_byline_id,
+           b.display_name AS author_name,
            (SELECT t.slug FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
             WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category' LIMIT 1) AS desk_slug,
            (SELECT GROUP_CONCAT(t.label, ', ') FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
@@ -50,6 +66,7 @@ export const GET: APIRoute = async ({ request, url }) => {
            (SELECT GROUP_CONCAT(t.id, ',') FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
             WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category') AS desk_ids
     FROM ec_posts p
+    LEFT JOIN _emdash_bylines b ON b.id = p.primary_byline_id
     ${whereSql}
     ORDER BY COALESCE(p.published_at, p.created_at) DESC LIMIT ? OFFSET ?
   `;
@@ -59,10 +76,13 @@ export const GET: APIRoute = async ({ request, url }) => {
 };
 
 export const POST: APIRoute = async ({ request }) => {
-  const user = await requireNewsroomAuth(request);
-  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  const auth = await requireNewsroomAuth(request);
+  if (!auth) return jsonResponse({ error: 'Unauthorized' }, 401);
 
   const e = env as any;
+  await ensureLiveBlogSchema(e.DB);
+  await ensureRolesAndAuthorsSchema(e.DB);
+
   const body = await request.json();
   const title = String(body.title || '').trim();
   if (!title) return jsonResponse({ error: 'शीर्षक आवश्यक है' }, 400);
@@ -74,7 +94,7 @@ export const POST: APIRoute = async ({ request }) => {
   const dek = String(body.dek || '').trim();
   const contentText = String(body.content || '').trim();
   const portable = JSON.stringify(textToPortableText(contentText));
-  const status = body.status === 'draft' ? 'draft' : 'published';
+  const status = resolveRequestedStatus(body.status, auth.role);
   const isLive = body.is_live ? 1 : 0;
   const deskIds: string[] = Array.from(
     new Set(
@@ -85,13 +105,13 @@ export const POST: APIRoute = async ({ request }) => {
   );
   const featuredImage = body.featured_image ? JSON.stringify(body.featured_image) : null;
   const publishedAt = status === 'published' ? now : null;
+  const primaryBylineId = String(body.byline_id || auth.bylineId || '').trim() || null;
 
-  await ensureLiveBlogSchema(e.DB);
   await e.DB.prepare(
-    `INSERT INTO ec_posts (id, title, slug, excerpt, content, featured_image, status, is_live, published_at, created_at, updated_at, locale)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'hi')`
+    `INSERT INTO ec_posts (id, title, slug, excerpt, content, featured_image, status, is_live, primary_byline_id, author_user_id, published_at, created_at, updated_at, locale)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'hi')`
   )
-    .bind(id, title, slug, dek, portable, featuredImage, status, isLive, publishedAt, now, now)
+    .bind(id, title, slug, dek, portable, featuredImage, status, isLive, primaryBylineId, auth.id, publishedAt, now, now)
     .run();
 
   for (const deskId of deskIds) {
@@ -102,23 +122,40 @@ export const POST: APIRoute = async ({ request }) => {
       .run();
   }
 
-  return jsonResponse({ ok: true, id, slug });
+  return jsonResponse({ ok: true, id, slug, status });
 };
 
 export const PATCH: APIRoute = async ({ request }) => {
-  const user = await requireNewsroomAuth(request);
-  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  const auth = await requireNewsroomAuth(request);
+  if (!auth) return jsonResponse({ error: 'Unauthorized' }, 401);
 
   const e = env as any;
+  await ensureLiveBlogSchema(e.DB);
+  await ensureRolesAndAuthorsSchema(e.DB);
+
   const body = await request.json();
   const id = String(body.id || '').trim();
   if (!id) return jsonResponse({ error: 'Missing id' }, 400);
+
+  const existing = await e.DB.prepare(
+    `SELECT id, author_user_id, primary_byline_id, status, published_at FROM ec_posts WHERE id = ? AND deleted_at IS NULL LIMIT 1`
+  )
+    .bind(id)
+    .first();
+  if (!existing) return jsonResponse({ error: 'Article not found' }, 404);
+
+  if ((auth.role === 'author' || auth.role === 'contributor') && String(existing.author_user_id || '') !== auth.id) {
+    return jsonResponse({ error: 'Forbidden: आप केवल अपनी खबरों को संपादित कर सकते हैं।' }, 403);
+  }
 
   const now = new Date().toISOString();
 
   // Quick status toggle
   if (body.action === 'toggle_status') {
-    const newStatus = body.status === 'published' ? 'published' : 'draft';
+    if (auth.role === 'contributor' && body.status === 'published') {
+      return jsonResponse({ error: 'Forbidden: Contributor सीधे प्रकाशित नहीं कर सकता।' }, 403);
+    }
+    const newStatus = resolveRequestedStatus(body.status, auth.role);
     const publishedAt = newStatus === 'published' ? now : null;
     await e.DB.prepare(
       `UPDATE ec_posts SET status = ?, published_at = COALESCE(published_at, ?), updated_at = ? WHERE id = ?`
@@ -128,15 +165,20 @@ export const PATCH: APIRoute = async ({ request }) => {
     return jsonResponse({ ok: true, status: newStatus });
   }
 
-  // WordPress-style Quick Edit (metadata only, preserves content/excerpt/featured_image)
+  // WordPress-style Quick Edit (metadata only, preserves content/excerpt/featured_image & original author_user_id)
   if (body.action === 'quick_edit') {
     const title = String(body.title || '').trim();
     if (!title) return jsonResponse({ error: 'शीर्षक आवश्यक है' }, 400);
 
     const rawSlug = String(body.slug || '').trim();
     const slug = rawSlug ? slugify(rawSlug) : slugify(title);
-    const status = body.status === 'draft' ? 'draft' : 'published';
+    const status = resolveRequestedStatus(body.status, auth.role);
     const isLive = body.is_live ? 1 : 0;
+    const bylineId =
+      body.byline_id !== undefined
+        ? String(body.byline_id || '').trim() || null
+        : existing.primary_byline_id || null;
+
     const rawDate = String(body.published_at || '').trim();
     let publishedAt: string | null = null;
     if (rawDate) {
@@ -146,21 +188,20 @@ export const PATCH: APIRoute = async ({ request }) => {
       }
     }
     if (status === 'published' && !publishedAt) {
-      publishedAt = now;
+      publishedAt = existing.published_at || now;
     }
 
-    await ensureLiveBlogSchema(e.DB);
     if (publishedAt) {
       await e.DB.prepare(
-        `UPDATE ec_posts SET title = ?, slug = ?, status = ?, is_live = ?, published_at = ?, updated_at = ? WHERE id = ?`
+        `UPDATE ec_posts SET title = ?, slug = ?, status = ?, is_live = ?, primary_byline_id = ?, published_at = ?, updated_at = ? WHERE id = ?`
       )
-        .bind(title, slug, status, isLive, publishedAt, now, id)
+        .bind(title, slug, status, isLive, bylineId, publishedAt, now, id)
         .run();
     } else {
       await e.DB.prepare(
-        `UPDATE ec_posts SET title = ?, slug = ?, status = ?, is_live = ?, updated_at = ? WHERE id = ?`
+        `UPDATE ec_posts SET title = ?, slug = ?, status = ?, is_live = ?, primary_byline_id = ?, updated_at = ? WHERE id = ?`
       )
-        .bind(title, slug, status, isLive, now, id)
+        .bind(title, slug, status, isLive, bylineId, now, id)
         .run();
     }
 
@@ -185,15 +226,20 @@ export const PATCH: APIRoute = async ({ request }) => {
     return jsonResponse({ ok: true, id, slug, title, status, is_live: isLive });
   }
 
-  // Full update
+  // Full update (preserves original author_user_id and existing primary_byline_id unless explicitly changed)
   const title = String(body.title || '').trim();
   const rawSlug = String(body.slug || '').trim();
   const slug = rawSlug ? slugify(rawSlug) : slugify(title);
   const dek = String(body.dek || '').trim();
   const contentText = String(body.content || '').trim();
   const portable = JSON.stringify(textToPortableText(contentText));
-  const status = body.status === 'draft' ? 'draft' : 'published';
+  const status = resolveRequestedStatus(body.status, auth.role);
   const isLive = body.is_live ? 1 : 0;
+  const bylineId =
+    body.byline_id !== undefined
+      ? String(body.byline_id || '').trim() || null
+      : existing.primary_byline_id || null;
+
   const hasDeskUpdate = body.desk_ids !== undefined || body.desk_id !== undefined;
   const deskIds: string[] = Array.from(
     new Set(
@@ -204,22 +250,21 @@ export const PATCH: APIRoute = async ({ request }) => {
   );
   const featuredImage = body.featured_image ? JSON.stringify(body.featured_image) : undefined;
 
-  await ensureLiveBlogSchema(e.DB);
   if (featuredImage !== undefined) {
     await e.DB.prepare(
-      `UPDATE ec_posts SET title = ?, slug = ?, excerpt = ?, content = ?, featured_image = ?, status = ?, is_live = ?,
+      `UPDATE ec_posts SET title = ?, slug = ?, excerpt = ?, content = ?, featured_image = ?, status = ?, is_live = ?, primary_byline_id = ?,
        published_at = CASE WHEN ? = 'published' AND published_at IS NULL THEN ? ELSE published_at END,
        updated_at = ? WHERE id = ?`
     )
-      .bind(title, slug, dek, portable, featuredImage, status, isLive, status, now, now, id)
+      .bind(title, slug, dek, portable, featuredImage, status, isLive, bylineId, status, now, now, id)
       .run();
   } else {
     await e.DB.prepare(
-      `UPDATE ec_posts SET title = ?, slug = ?, excerpt = ?, content = ?, status = ?, is_live = ?,
+      `UPDATE ec_posts SET title = ?, slug = ?, excerpt = ?, content = ?, status = ?, is_live = ?, primary_byline_id = ?,
        published_at = CASE WHEN ? = 'published' AND published_at IS NULL THEN ? ELSE published_at END,
        updated_at = ? WHERE id = ?`
     )
-      .bind(title, slug, dek, portable, status, isLive, status, now, now, id)
+      .bind(title, slug, dek, portable, status, isLive, bylineId, status, now, now, id)
       .run();
   }
 
@@ -238,18 +283,32 @@ export const PATCH: APIRoute = async ({ request }) => {
     }
   }
 
-  return jsonResponse({ ok: true, id, slug });
+  return jsonResponse({ ok: true, id, slug, status });
 };
 
 export const DELETE: APIRoute = async ({ request }) => {
-  const user = await requireNewsroomAuth(request);
-  if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
+  const auth = await requireNewsroomAuth(request);
+  if (!auth) return jsonResponse({ error: 'Unauthorized' }, 401);
+
+  const e = env as any;
+  await ensureRolesAndAuthorsSchema(e.DB);
 
   const { id } = await request.json();
   if (!id) return jsonResponse({ error: 'Missing id' }, 400);
 
+  const existing = await e.DB.prepare(
+    `SELECT id, author_user_id FROM ec_posts WHERE id = ? AND deleted_at IS NULL LIMIT 1`
+  )
+    .bind(String(id))
+    .first();
+  if (!existing) return jsonResponse({ error: 'Article not found' }, 404);
+
+  if ((auth.role === 'author' || auth.role === 'contributor') && String(existing.author_user_id || '') !== auth.id) {
+    return jsonResponse({ error: 'Forbidden: आप केवल अपनी खबरों को हटा सकते हैं।' }, 403);
+  }
+
   const now = new Date().toISOString();
-  await (env as any).DB.prepare(`UPDATE ec_posts SET deleted_at = ? WHERE id = ?`)
+  await e.DB.prepare(`UPDATE ec_posts SET deleted_at = ? WHERE id = ?`)
     .bind(now, String(id))
     .run();
 

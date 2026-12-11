@@ -1,27 +1,33 @@
 ---
 import { getNewsroomSettings } from '../lib/newsroomSettings';
+import { requireNewsroomAuth } from '../lib/newsroomAuth';
 import '../styles/tokens.css';
 
 interface Props {
   title: string;
-  activeNav: 'articles' | 'compose' | 'desks' | 'media' | 'ads' | 'menus' | 'social' | 'stories' | 'google' | 'settings';
+  activeNav: 'articles' | 'compose' | 'desks' | 'media' | 'ads' | 'menus' | 'social' | 'stories' | 'google' | 'users' | 'settings';
 }
 
 const { title, activeNav } = Astro.props;
 const settings = await getNewsroomSettings();
+const auth = await requireNewsroomAuth(Astro.request);
+const role = auth?.role ?? 'admin';
 
-const navLinks = [
-  { key: 'articles', label: 'खबरें (Articles)', href: '/newsroom' },
-  { key: 'compose', label: 'नई खबर लिखें', href: '/newsroom/articles/new' },
-  { key: 'desks', label: 'श्रेणियां (Categories)', href: '/newsroom/desks' },
-  { key: 'stories', label: 'Web Stories', href: '/newsroom/stories' },
-  { key: 'media', label: 'मीडिया लाइब्रेरी', href: '/newsroom/media' },
-  { key: 'ads', label: 'विज्ञापन (Ads)', href: '/newsroom/ads' },
-  { key: 'menus', label: 'नेविगेशन मेनू', href: '/newsroom/menus' },
-  { key: 'social', label: 'सोशल लिंक', href: '/newsroom/social' },
-  { key: 'google', label: 'Google Kit', href: '/newsroom/google' },
-  { key: 'settings', label: 'वेबसाइट सेटिंग्स', href: '/newsroom/settings' },
+const allNavLinks = [
+  { key: 'articles', label: 'खबरें (Articles)', href: '/newsroom', roles: ['admin', 'editor', 'author', 'contributor'] },
+  { key: 'compose', label: 'नई खबर लिखें', href: '/newsroom/articles/new', roles: ['admin', 'editor', 'author', 'contributor'] },
+  { key: 'desks', label: 'श्रेणियां (Categories)', href: '/newsroom/desks', roles: ['admin', 'editor'] },
+  { key: 'stories', label: 'Web Stories', href: '/newsroom/stories', roles: ['admin', 'editor'] },
+  { key: 'media', label: 'मीडिया लाइब्रेरी', href: '/newsroom/media', roles: ['admin', 'editor', 'author', 'contributor'] },
+  { key: 'ads', label: 'विज्ञापन (Ads)', href: '/newsroom/ads', roles: ['admin'] },
+  { key: 'menus', label: 'नेविगेशन मेनू', href: '/newsroom/menus', roles: ['admin'] },
+  { key: 'social', label: 'सोशल लिंक', href: '/newsroom/social', roles: ['admin'] },
+  { key: 'google', label: 'Google Kit', href: '/newsroom/google', roles: ['admin'] },
+  { key: 'users', label: 'टीम और लेखक (Users)', href: '/newsroom/users', roles: ['admin'] },
+  { key: 'settings', label: 'वेबसाइट सेटिंग्स', href: '/newsroom/settings', roles: ['admin'] },
 ];
+
+const navLinks = allNavLinks.filter((item) => item.roles.includes(role));
 ---
 
 <!doctype html>
@@ -47,7 +53,7 @@ const navLinks = [
             <strong>{settings.site_name}</strong>
             <button type="button" id="cms-sidebar-close" class="cms-mobile-close" aria-label="मेनू बंद करें">✕</button>
           </div>
-          <span>TectraCMS</span>
+          <span>TectraCMS • {role.toUpperCase()}</span>
         </div>
         <nav aria-label="CMS Navigation">
           <ul class="cms-nav">

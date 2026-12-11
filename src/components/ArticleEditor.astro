@@ -7,6 +7,12 @@ interface Desk {
   slug: string;
 }
 
+interface BylineOption {
+  id: string;
+  display_name: string;
+  slug: string;
+}
+
 interface Props {
   mode: 'create' | 'edit';
   article?: {
@@ -20,13 +26,19 @@ interface Props {
     is_live?: number;
     desk_id?: string;
     desk_ids?: string[];
+    byline_id?: string;
     featured_image_json: string;
     featured_image_url: string;
   };
   desks: Desk[];
+  bylines?: BylineOption[];
+  defaultBylineId?: string;
+  userRole?: string;
 }
 
-const { mode, article, desks } = Astro.props;
+const { mode, article, desks, bylines = [], defaultBylineId = '', userRole = 'admin' } = Astro.props;
+const selectedBylineId = article?.byline_id !== undefined ? article.byline_id : defaultBylineId;
+const isContributor = userRole === 'contributor';
 const selectedDeskIds = new Set(
   article?.desk_ids && article.desk_ids.length > 0
     ? article.desk_ids
@@ -177,9 +189,24 @@ const selectedDeskIds = new Set(
       </div>
 
       <div>
+        <label class="cms-label" for="byline_id">लेखक / बाइलाइन (Author)</label>
+        <select id="byline_id" class="cms-select">
+          <option value="">-- संपादकीय डेस्क (Default) --</option>
+          {bylines.map((b) => (
+            <option value={b.id} selected={selectedBylineId === b.id}>{b.display_name}</option>
+          ))}
+        </select>
+      </div>
+
+      <div>
         <label class="cms-label" for="status">प्रकाशन स्थिति</label>
         <select id="status" class="cms-select">
-          <option value="published" selected={!article || article.status === 'published'}>Published (प्रकाशित)</option>
+          {!isContributor && (
+            <option value="published" selected={!article || article.status === 'published'}>Published (प्रकाशित)</option>
+          )}
+          <option value="pending" selected={article?.status === 'pending' || (isContributor && (!article || article.status === 'published'))}>
+            Pending Review (समीक्षा हेतु)
+          </option>
           <option value="draft" selected={article?.status === 'draft'}>Draft (ड्राफ्ट)</option>
         </select>
       </div>
@@ -641,6 +668,7 @@ const selectedDeskIds = new Set(
         content: finalContent,
         desk_ids: selectedDesks,
         desk_id: selectedDesks[0] || '',
+        byline_id: document.getElementById('byline_id')?.value || '',
         status: document.getElementById('status').value,
         is_live: document.getElementById('is_live')?.value === '1',
         featured_image: jsonInput.value ? JSON.parse(jsonInput.value) : null,
