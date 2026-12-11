@@ -18,6 +18,7 @@ export interface NewsroomSettings {
   public_min_views_threshold: number;
   historical_views_offset: number;
   ad_booking_whatsapp: string;
+  whatsapp_button_url: string;
   article_template: 'classic-right' | 'left-sidebar' | 'hero-top-right';
 }
 
@@ -45,6 +46,7 @@ const DEFAULT_SETTINGS: NewsroomSettings = {
   public_min_views_threshold: 10000,
   historical_views_offset: 0,
   ad_booking_whatsapp: '',
+  whatsapp_button_url: '',
   article_template: 'classic-right',
 };
 
@@ -58,15 +60,25 @@ export async function getNewsroomSettings(): Promise<NewsroomSettings> {
         `SELECT site_name, tagline, edition_label, location_label, breaking_enabled, breaking_label,
                 contact_email, contact_phone, office_address, footer_about, copyright_text,
                 show_public_visitor_counter, show_article_view_counts, public_min_views_threshold,
-                historical_views_offset, ad_booking_whatsapp, article_template
+                historical_views_offset, ad_booking_whatsapp, whatsapp_button_url, article_template
          FROM newsroom_settings WHERE id = 'default' LIMIT 1`
       ).first();
     } catch {
-      row = await e.DB.prepare(
-        `SELECT site_name, tagline, edition_label, location_label, breaking_enabled, breaking_label,
-                contact_email, contact_phone, office_address, footer_about, copyright_text
-         FROM newsroom_settings WHERE id = 'default' LIMIT 1`
-      ).first();
+      try {
+        row = await e.DB.prepare(
+          `SELECT site_name, tagline, edition_label, location_label, breaking_enabled, breaking_label,
+                  contact_email, contact_phone, office_address, footer_about, copyright_text,
+                  show_public_visitor_counter, show_article_view_counts, public_min_views_threshold,
+                  historical_views_offset, ad_booking_whatsapp, article_template
+           FROM newsroom_settings WHERE id = 'default' LIMIT 1`
+        ).first();
+      } catch {
+        row = await e.DB.prepare(
+          `SELECT site_name, tagline, edition_label, location_label, breaking_enabled, breaking_label,
+                  contact_email, contact_phone, office_address, footer_about, copyright_text
+           FROM newsroom_settings WHERE id = 'default' LIMIT 1`
+        ).first();
+      }
     }
     if (!row) return DEFAULT_SETTINGS;
     return {
@@ -86,6 +98,7 @@ export async function getNewsroomSettings(): Promise<NewsroomSettings> {
       public_min_views_threshold: Number(row.public_min_views_threshold ?? 10000),
       historical_views_offset: Number(row.historical_views_offset ?? 0),
       ad_booking_whatsapp: String(row.ad_booking_whatsapp || ''),
+      whatsapp_button_url: String(row.whatsapp_button_url || ''),
       article_template: (['classic-right', 'left-sidebar', 'hero-top-right'].includes(String(row.article_template || ''))
         ? String(row.article_template)
         : 'classic-right') as 'classic-right' | 'left-sidebar' | 'hero-top-right',

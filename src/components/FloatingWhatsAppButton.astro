@@ -1,5 +1,6 @@
 ---
 import { getSocialLinks } from '../lib/socialLinks';
+import { getNewsroomSettings } from '../lib/newsroomSettings';
 
 interface Props {
   label?: string;
@@ -11,9 +12,9 @@ const {
   fallbackUrl = 'https://wa.me/?text=%E0%A4%B8%E0%A4%9A%E0%A5%8D%E0%A4%9A%E0%A5%80%20%E0%A4%AC%E0%A4%BE%E0%A4%A4%20%E0%A4%B8%E0%A5%87%20%E0%A4%9C%E0%A5%81%E0%A4%A1%E0%A4%BC%E0%A5%87%E0%A4%82',
 } = Astro.props;
 
-const links = await getSocialLinks();
+const [settings, links] = await Promise.all([getNewsroomSettings(), getSocialLinks()]);
 const waItem = links.find((l) => l.platform === 'whatsapp' && l.url);
-const href = waItem?.url || fallbackUrl;
+const href = settings.whatsapp_button_url || waItem?.url || fallbackUrl;
 const text = waItem?.label || label;
 ---
 

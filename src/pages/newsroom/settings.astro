@@ -102,6 +102,10 @@ const [settings, aboutPage, contactPage, privacyPage] = await Promise.all([
           <input id="ad_booking_whatsapp" class="cms-input" value={settings.ad_booking_whatsapp} placeholder="919829000000" />
         </div>
         <div>
+          <label class="cms-label" for="whatsapp_button_url">WhatsApp Floating Button Link (URL)</label>
+          <input id="whatsapp_button_url" class="cms-input" type="url" value={settings.whatsapp_button_url} placeholder="https://wa.me/919829000000 or https://whatsapp.com/channel/..." />
+        </div>
+        <div>
           <label class="cms-label" for="article_template">खबर पृष्ठ लेआउट (Article Page Template)</label>
           <select id="article_template" class="cms-select">
             <option value="classic-right" selected={settings.article_template === 'classic-right'}>
@@ -169,6 +173,7 @@ const [settings, aboutPage, contactPage, privacyPage] = await Promise.all([
         public_min_views_threshold: Number(document.getElementById('public_min_views_threshold').value || 10000),
         historical_views_offset: Number(document.getElementById('historical_views_offset').value || 0),
         ad_booking_whatsapp: document.getElementById('ad_booking_whatsapp').value,
+        whatsapp_button_url: document.getElementById('whatsapp_button_url').value,
         article_template: document.getElementById('article_template').value,
       }),
     });
