@@ -71,7 +71,14 @@ const settings = await getNewsroomSettings();
           </div>
 
           <div class="tectra-field">
-            <label for="auth-password">पासवर्ड (Password)</label>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <label for="auth-password">पासवर्ड (Password)</label>
+              {hasAnyUser && (
+                <a href="/forgot-password" style="font-size:12.5px; font-weight:700; color:#0f766e; text-decoration:none;">
+                  पासवर्ड भूल गए?
+                </a>
+              )}
+            </div>
             <div class="tectra-pass-wrap">
               <input
                 id="auth-password"
