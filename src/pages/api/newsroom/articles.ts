@@ -36,13 +36,13 @@ export const GET: APIRoute = async ({ request, url }) => {
   const page = Math.max(Number(url.searchParams.get('page') || 1), 1);
   const offset = (page - 1) * limit;
 
-  let whereSql = ` WHERE p.deleted_at IS NULL`;
+  let whereSql = status === 'trash' ? ` WHERE p.deleted_at IS NOT NULL` : ` WHERE p.deleted_at IS NULL`;
   const binds: any[] = [];
   if (q) {
     whereSql += ` AND (p.title LIKE ? OR p.slug LIKE ?)`;
     binds.push(`%${q}%`, `%${q}%`);
   }
-  if (status && status !== 'all') {
+  if (status && status !== 'all' && status !== 'trash') {
     whereSql += ` AND p.status = ?`;
     binds.push(status);
   }
@@ -57,7 +57,7 @@ export const GET: APIRoute = async ({ request, url }) => {
 
   const sql = `
     SELECT p.id, p.title, p.slug, p.status, COALESCE(p.is_live, 0) AS is_live,
-           p.published_at, p.created_at, p.author_user_id, p.primary_byline_id,
+           p.published_at, p.created_at, p.deleted_at, p.author_user_id, p.primary_byline_id,
            b.display_name AS author_name,
            (SELECT t.slug FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
             WHERE ct.collection = 'posts' AND ct.entry_id = p.id AND t.name = 'category' LIMIT 1) AS desk_slug,
@@ -138,7 +138,7 @@ export const PATCH: APIRoute = async ({ request }) => {
   if (!id) return jsonResponse({ error: 'Missing id' }, 400);
 
   const existing = await e.DB.prepare(
-    `SELECT id, author_user_id, primary_byline_id, status, published_at FROM ec_posts WHERE id = ? AND deleted_at IS NULL LIMIT 1`
+    `SELECT id, author_user_id, primary_byline_id, status, published_at, deleted_at FROM ec_posts WHERE id = ? LIMIT 1`
   )
     .bind(id)
     .first();
@@ -149,6 +149,14 @@ export const PATCH: APIRoute = async ({ request }) => {
   }
 
   const now = new Date().toISOString();
+
+  // Restore from Trash
+  if (body.action === 'restore') {
+    await e.DB.prepare(`UPDATE ec_posts SET deleted_at = NULL, updated_at = ? WHERE id = ?`)
+      .bind(now, id)
+      .run();
+    return jsonResponse({ ok: true, restored: true });
+  }
 
   // Quick status toggle
   if (body.action === 'toggle_status') {
@@ -293,11 +301,11 @@ export const DELETE: APIRoute = async ({ request }) => {
   const e = env as any;
   await ensureRolesAndAuthorsSchema(e.DB);
 
-  const { id } = await request.json();
+  const { id, permanent } = await request.json();
   if (!id) return jsonResponse({ error: 'Missing id' }, 400);
 
   const existing = await e.DB.prepare(
-    `SELECT id, author_user_id FROM ec_posts WHERE id = ? AND deleted_at IS NULL LIMIT 1`
+    `SELECT id, author_user_id, deleted_at FROM ec_posts WHERE id = ? LIMIT 1`
   )
     .bind(String(id))
     .first();
@@ -307,10 +315,21 @@ export const DELETE: APIRoute = async ({ request }) => {
     return jsonResponse({ error: 'Forbidden: आप केवल अपनी खबरों को हटा सकते हैं।' }, 403);
   }
 
+  if (permanent) {
+    await e.DB.prepare(`DELETE FROM content_taxonomies WHERE collection = 'posts' AND entry_id = ?`)
+      .bind(String(id))
+      .run();
+    try {
+      await e.DB.prepare(`DELETE FROM live_updates WHERE post_id = ?`).bind(String(id)).run();
+    } catch {}
+    await e.DB.prepare(`DELETE FROM ec_posts WHERE id = ?`).bind(String(id)).run();
+    return jsonResponse({ ok: true, permanent: true });
+  }
+
   const now = new Date().toISOString();
-  await e.DB.prepare(`UPDATE ec_posts SET deleted_at = ? WHERE id = ?`)
-    .bind(now, String(id))
+  await e.DB.prepare(`UPDATE ec_posts SET deleted_at = ?, updated_at = ? WHERE id = ?`)
+    .bind(now, now, String(id))
     .run();
 
-  return jsonResponse({ ok: true });
+  return jsonResponse({ ok: true, trashed: true });
 };
