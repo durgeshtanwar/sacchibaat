@@ -1,5 +1,6 @@
 ---
 import MediaPickerModal from './MediaPickerModal.astro';
+import ImageEditorModal from './newsroom/ImageEditorModal.astro';
 
 interface Desk {
   id: string;
@@ -225,6 +226,7 @@ const selectedDeskIds = new Set(
         <div class="featured-img-actions">
           <label for="image_file" class="cms-btn cms-btn-primary" style="cursor:pointer;">अपलोड करें</label>
           <button type="button" id="open-article-media-picker" class="cms-btn">लाइब्रेरी से चुनें</button>
+          <button type="button" id="edit-featured-img" class="cms-btn">Edit Copy</button>
           <button type="button" id="remove-featured-img" class="cms-btn">हटाएं</button>
         </div>
         <input id="featured_image_json" type="hidden" value={article?.featured_image_json || ''} />
@@ -298,6 +300,7 @@ const selectedDeskIds = new Set(
   </section>
 )}
 <MediaPickerModal />
+<ImageEditorModal />
 
 <script is:inline define:vars={{ mode, articleId: article?.id || '' }}>
   (function () {
@@ -607,43 +610,73 @@ const selectedDeskIds = new Set(
       preview.innerHTML = '<span>कोई चित्र चयनित नहीं</span>';
     });
 
-    async function compressToWebP(file) {
-      if (!file.type.startsWith('image/') || file.type === 'image/svg+xml' || file.type === 'image/gif') {
-        return file;
+    async function uploadFeaturedFile(file) {
+      saveMsg.textContent = 'Uploading image to R2…';
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('alt', titleInput.value || file.name);
+      const res = await fetch('/api/newsroom/upload', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok || !data?.ok || !data?.media) {
+        throw new Error(data?.error || 'Upload failed.');
       }
-      const bitmap = await createImageBitmap(file);
-      const maxW = 1600;
-      const scale = bitmap.width > maxW ? maxW / bitmap.width : 1;
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(bitmap.width * scale);
-      canvas.height = Math.round(bitmap.height * scale);
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.82));
-      const webpName = file.name.replace(/\.[^.]+$/, '') + '.webp';
-      return new File([blob], webpName, { type: 'image/webp' });
+      jsonInput.value = JSON.stringify(data.media);
+      preview.innerHTML = `<img src="${data.media.src}" alt="${data.media.alt}" />`;
+      saveMsg.textContent = 'Image saved to R2.';
     }
 
-    fileInput?.addEventListener('change', async () => {
-      const rawFile = fileInput.files?.[0];
-      if (!rawFile) return;
-      saveMsg.textContent = 'चित्र अपलोड व WebP कम्प्रेशन हो रहा है...';
+    document.getElementById('edit-featured-img')?.addEventListener('click', () => {
+      let currentSrc = '';
+      let currentName = 'featured-image';
       try {
-        const webpFile = await compressToWebP(rawFile);
-        const fd = new FormData();
-        fd.append('file', webpFile);
-        fd.append('alt', titleInput.value || webpFile.name);
-        const res = await fetch('/api/newsroom/upload', { method: 'POST', body: fd });
-        const data = await res.json();
-        if (data.ok && data.media) {
-          jsonInput.value = JSON.stringify(data.media);
-          preview.innerHTML = `<img src="${data.media.src}" alt="${data.media.alt}" />`;
-          saveMsg.textContent = 'चित्र R2 में सहेजा गया।';
-        } else {
-          saveMsg.textContent = data.error || 'अपलोड विफल।';
+        const parsed = jsonInput.value ? JSON.parse(jsonInput.value) : null;
+        if (parsed?.src) {
+          currentSrc = parsed.src;
+          currentName = parsed.filename || currentName;
         }
-      } catch {
-        saveMsg.textContent = 'अपलोड में त्रुटि।';
+      } catch {}
+      if (!currentSrc) {
+        const imgEl = preview?.querySelector('img');
+        if (imgEl?.getAttribute('src')) currentSrc = imgEl.getAttribute('src');
+      }
+      if (!currentSrc || !window.openImageEditor) {
+        saveMsg.textContent = 'Select or upload a featured image first.';
+        return;
+      }
+      window.openImageEditor({
+        mode: 'edit-copy',
+        src: currentSrc,
+        filename: currentName,
+        defaultPreset: '16:9',
+        onApply: async (editedFile) => {
+          await uploadFeaturedFile(editedFile);
+        },
+      });
+    });
+
+    fileInput?.addEventListener('change', () => {
+      const rawFile = fileInput.files?.[0];
+      fileInput.value = '';
+      if (!rawFile) return;
+      if (
+        window.openImageEditor &&
+        rawFile.type.startsWith('image/') &&
+        rawFile.type !== 'image/svg+xml' &&
+        rawFile.type !== 'image/gif'
+      ) {
+        window.openImageEditor({
+          mode: 'upload',
+          file: rawFile,
+          filename: rawFile.name,
+          defaultPreset: '16:9',
+          onApply: async (selectedFile) => {
+            await uploadFeaturedFile(selectedFile);
+          },
+        });
+      } else {
+        uploadFeaturedFile(rawFile).catch((err) => {
+          saveMsg.textContent = err?.message || 'Upload failed.';
+        });
       }
     });
 

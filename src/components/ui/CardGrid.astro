@@ -1,0 +1,196 @@
+---
+export interface CardGridItem {
+  title: string;
+  subtitle?: string;
+  body?: string;
+  media_url?: string;
+  cta_label?: string;
+  cta_url?: string;
+}
+
+interface Props {
+  items: CardGridItem[];
+  columns?: 2 | 3 | 4;
+  lightbox?: boolean;
+  class?: string;
+}
+
+const {
+  items = [],
+  columns = 3,
+  lightbox = false,
+  class: className = '',
+} = Astro.props;
+
+const galleryId = `tf-grid-pswp-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<div
+  class:list={['tf-card-grid', `tf-cols-${columns}`, className]}
+  id={lightbox ? galleryId : undefined}
+  data-pswp-gallery={lightbox ? 'true' : undefined}
+>
+  {items.map((item) => (
+    <article class="tf-card">
+      {item.media_url && (
+        lightbox ? (
+          <a
+            href={item.media_url}
+            class="tf-card-media"
+            data-pswp-item
+            data-pswp-width="1200"
+            data-pswp-height="900"
+          >
+            <img src={item.media_url} alt={item.title} loading="lazy" />
+          </a>
+        ) : (
+          <div class="tf-card-media">
+            <img src={item.media_url} alt={item.title} loading="lazy" />
+          </div>
+        )
+      )}
+      <div class="tf-card-body">
+        {item.subtitle && <span class="tf-card-tag">{item.subtitle}</span>}
+        <h3 class="tf-card-title">{item.title}</h3>
+        {item.body && <p class="tf-card-text">{item.body}</p>}
+        {item.cta_url && (
+          <a href={item.cta_url} class="tf-card-link">
+            {item.cta_label || 'Learn More'} →
+          </a>
+        )}
+      </div>
+    </article>
+  ))}
+</div>
+
+<style>
+  .tf-card-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+  }
+  @media (min-width: 640px) {
+    .tf-card-grid.tf-cols-2,
+    .tf-card-grid.tf-cols-3,
+    .tf-card-grid.tf-cols-4 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1024px) {
+    .tf-card-grid.tf-cols-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .tf-card-grid.tf-cols-4 {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  .tf-card {
+    display: flex;
+    flex-direction: column;
+    border: 2px solid #0f172a;
+    background: #ffffff;
+    overflow: hidden;
+  }
+  .tf-card-media {
+    display: block;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    background: #f1f5f9;
+    border-bottom: 2px solid #0f172a;
+  }
+  .tf-card-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .tf-card-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    padding: 1.25rem;
+    gap: 0.5rem;
+  }
+  .tf-card-tag {
+    align-self: flex-start;
+    border: 1px solid #0f172a;
+    background: #fde047;
+    color: #0f172a;
+    padding: 0.15rem 0.5rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .tf-card-title {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 800;
+    line-height: 1.3;
+    color: #0f172a;
+  }
+  .tf-card-text {
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.75;
+    color: #334155;
+    flex: 1;
+  }
+  .tf-card-link {
+    margin-top: 0.5rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #1d4ed8;
+    text-decoration: none;
+  }
+  .tf-card-link:hover {
+    text-decoration: underline;
+  }
+</style>
+
+{lightbox && (
+  <script>
+    const listeners: Array<() => void> = [];
+
+    function bindCardLightbox() {
+      unbindCardLightbox();
+      document.querySelectorAll<HTMLElement>('[data-pswp-gallery]').forEach((gallery) => {
+        let lightboxInstance: any = null;
+        const onClick = async (ev: Event) => {
+          const anchor = (ev.target as HTMLElement)?.closest<HTMLAnchorElement>('[data-pswp-item]');
+          if (!anchor) return;
+          ev.preventDefault();
+          if (!lightboxInstance) {
+            const [{ default: PhotoSwipeLightbox }] = await Promise.all([
+              import('photoswipe/lightbox'),
+              import('photoswipe/style.css'),
+            ]);
+            lightboxInstance = new PhotoSwipeLightbox({
+              gallery,
+              children: 'a[data-pswp-item]',
+              pswpModule: () => import('photoswipe'),
+            });
+            lightboxInstance.init();
+          }
+          const anchors = Array.from(gallery.querySelectorAll<HTMLAnchorElement>('a[data-pswp-item]'));
+          const idx = anchors.indexOf(anchor);
+          lightboxInstance.loadAndOpen(idx >= 0 ? idx : 0);
+        };
+        gallery.addEventListener('click', onClick);
+        listeners.push(() => {
+          gallery.removeEventListener('click', onClick);
+          lightboxInstance?.destroy?.();
+        });
+      });
+    }
+
+    function unbindCardLightbox() {
+      while (listeners.length > 0) listeners.pop()?.();
+    }
+
+    document.addEventListener('astro:page-load', bindCardLightbox);
+    document.addEventListener('astro:before-swap', unbindCardLightbox);
+  </script>
+)}

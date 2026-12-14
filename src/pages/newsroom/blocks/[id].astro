@@ -1,0 +1,55 @@
+---
+import NewsroomLayout from '../../../layouts/NewsroomLayout.astro';
+import BlockEditor from '../../../components/BlockEditor';
+import { env } from 'cloudflare:workers';
+import { isModuleEnabled } from '../../../config/cms.config';
+import { requireNewsroomAuth } from '../../../lib/newsroomAuth';
+
+if (!isModuleEnabled('blocks')) return new Response(null, { status: 404 });
+
+const auth = await requireNewsroomAuth(Astro.request, ['admin', 'editor']);
+if (!auth) return Astro.redirect(`/sign-in?next=${encodeURIComponent(Astro.url.pathname)}`);
+if (auth.forbidden) return Astro.redirect('/newsroom');
+
+const id = String(Astro.params.id || '').trim();
+const db = (env as any).DB;
+
+let block: any = null;
+let items: any[] = [];
+try {
+  block = await db
+    .prepare(`SELECT id, slug, title, block_type, is_active FROM cms_blocks WHERE id = ? LIMIT 1`)
+    .bind(id)
+    .first();
+  if (block) {
+    const res = await db
+      .prepare(
+        `SELECT id, block_id, sort_order, title, subtitle, body, media_url, cta_label, cta_url, is_active
+         FROM cms_block_items
+         WHERE block_id = ?
+         ORDER BY sort_order ASC, updated_at ASC`
+      )
+      .bind(id)
+      .all();
+    items = res?.results || [];
+  }
+} catch {}
+
+if (!block) {
+  return new Response('Block not found', { status: 404 });
+}
+---
+
+<NewsroomLayout title={`Edit Block: ${block.title}`} activeNav="blocks">
+  <div style="margin-bottom:14px;">
+    <a href="/newsroom/blocks" style="font-size:13px;font-weight:600;color:#1d4ed8;text-decoration:none;">
+      ← Back to All Blocks
+    </a>
+  </div>
+  <BlockEditor
+    client:only="react"
+    mode="edit"
+    initialBlock={block}
+    initialItems={items}
+  />
+</NewsroomLayout>

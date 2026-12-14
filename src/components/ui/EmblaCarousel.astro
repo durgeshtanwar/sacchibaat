@@ -1,0 +1,225 @@
+---
+interface Props {
+  id?: string;
+  autoplay?: boolean;
+  delay?: number;
+  loop?: boolean;
+  ariaLabel?: string;
+  class?: string;
+}
+
+const {
+  id = `embla-${Math.random().toString(36).slice(2, 8)}`,
+  autoplay = false,
+  delay = 4500,
+  loop = false,
+  ariaLabel = 'Carousel',
+  class: className = '',
+} = Astro.props;
+---
+
+<section
+  class:list={['tf-embla', className]}
+  data-embla-root
+  data-embla-id={id}
+  data-embla-autoplay={autoplay ? 'true' : 'false'}
+  data-embla-delay={String(delay)}
+  data-embla-loop={loop ? 'true' : 'false'}
+  role="region"
+  aria-roledescription="carousel"
+  aria-label={ariaLabel}
+>
+  <div class="tf-embla-viewport" data-embla-viewport>
+    <div class="tf-embla-track">
+      <slot />
+    </div>
+  </div>
+
+  <div class="tf-embla-controls">
+    <div class="tf-embla-dots" data-embla-dots aria-label="Slide pagination"></div>
+    <div class="tf-embla-arrows">
+      <button type="button" class="tf-embla-btn" data-embla-prev aria-label="Previous slide">
+        ←
+      </button>
+      <button type="button" class="tf-embla-btn" data-embla-next aria-label="Next slide">
+        →
+      </button>
+    </div>
+  </div>
+</section>
+
+<style>
+  .tf-embla {
+    position: relative;
+    width: 100%;
+  }
+  .tf-embla-viewport {
+    overflow: hidden;
+    width: 100%;
+  }
+  .tf-embla-track {
+    display: flex;
+    gap: 1rem;
+    touch-action: pan-y pinch-zoom;
+  }
+  /* Mobile peek width + responsive tablet/desktop widths for direct slide children */
+  .tf-embla-track > :global(*) {
+    flex: 0 0 84%;
+    min-width: 0;
+  }
+  @media (min-width: 640px) {
+    .tf-embla-track > :global(*) {
+      flex: 0 0 48%;
+    }
+  }
+  @media (min-width: 1024px) {
+    .tf-embla-track > :global(*) {
+      flex: 0 0 33.333%;
+    }
+  }
+  .tf-embla-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 1rem;
+  }
+  .tf-embla-dots {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+  .tf-embla-dots :global(.tf-embla-dot) {
+    height: 8px;
+    width: 8px;
+    border-radius: 999px;
+    border: 1.5px solid #0f172a;
+    background: #ffffff;
+    padding: 0;
+    cursor: pointer;
+    transition: width 0.2s ease, background-color 0.2s ease;
+  }
+  .tf-embla-dots :global(.tf-embla-dot.is-active) {
+    width: 24px;
+    background: #0f172a;
+  }
+  .tf-embla-arrows {
+    display: flex;
+    gap: 0.5rem;
+  }
+  .tf-embla-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border: 2px solid #0f172a;
+    background: #ffffff;
+    color: #0f172a;
+    font-weight: 700;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+  .tf-embla-btn:hover:not(:disabled) {
+    background: #0f172a;
+    color: #fde047;
+  }
+  .tf-embla-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+</style>
+
+<script>
+  import EmblaCarousel from 'embla-carousel';
+  import Autoplay from 'embla-carousel-autoplay';
+
+  type Cleanup = () => void;
+  const cleanups: Cleanup[] = [];
+
+  function initEmblaAll() {
+    cleanupEmblaAll();
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    document.querySelectorAll<HTMLElement>('[data-embla-root]').forEach((root) => {
+      const viewport = root.querySelector<HTMLElement>('[data-embla-viewport]');
+      if (!viewport) return;
+
+      const useAutoplay = root.dataset.emblaAutoplay === 'true' && !reduced;
+      const delay = Number(root.dataset.emblaDelay || 4500);
+      const loop = root.dataset.emblaLoop === 'true';
+
+      const plugins = useAutoplay
+        ? [Autoplay({ delay, stopOnInteraction: false, stopOnMouseEnter: true })]
+        : [];
+
+      const embla = EmblaCarousel(
+        viewport,
+        {
+          align: 'start',
+          loop,
+          containScroll: 'trimSnaps',
+          duration: reduced ? 0 : 25,
+        },
+        plugins
+      );
+
+      const prevBtn = root.querySelector<HTMLButtonElement>('[data-embla-prev]');
+      const nextBtn = root.querySelector<HTMLButtonElement>('[data-embla-next]');
+      const dotsWrap = root.querySelector<HTMLElement>('[data-embla-dots]');
+
+      const onPrev = () => embla.scrollPrev();
+      const onNext = () => embla.scrollNext();
+      prevBtn?.addEventListener('click', onPrev);
+      nextBtn?.addEventListener('click', onNext);
+
+      const renderDots = () => {
+        if (!dotsWrap) return;
+        const snaps = embla.scrollSnapList();
+        const selected = embla.selectedScrollSnap();
+        dotsWrap.innerHTML = '';
+        snaps.forEach((_, idx) => {
+          const dot = document.createElement('button');
+          dot.type = 'button';
+          dot.className = idx === selected ? 'tf-embla-dot is-active' : 'tf-embla-dot';
+          dot.setAttribute('aria-label', `Go to slide ${idx + 1}`);
+          dot.setAttribute('aria-current', idx === selected ? 'true' : 'false');
+          dot.addEventListener('click', () => embla.scrollTo(idx));
+          dotsWrap.appendChild(dot);
+        });
+      };
+
+      const syncButtons = () => {
+        if (prevBtn) prevBtn.disabled = !embla.canScrollPrev();
+        if (nextBtn) nextBtn.disabled = !embla.canScrollNext();
+      };
+
+      const onSelect = () => {
+        syncButtons();
+        renderDots();
+      };
+
+      embla.on('select', onSelect);
+      embla.on('reInit', onSelect);
+      onSelect();
+
+      cleanups.push(() => {
+        prevBtn?.removeEventListener('click', onPrev);
+        nextBtn?.removeEventListener('click', onNext);
+        embla.destroy();
+      });
+    });
+  }
+
+  function cleanupEmblaAll() {
+    while (cleanups.length > 0) {
+      const fn = cleanups.pop();
+      fn?.();
+    }
+  }
+
+  document.addEventListener('astro:page-load', initEmblaAll);
+  document.addEventListener('astro:before-swap', cleanupEmblaAll);
+</script>

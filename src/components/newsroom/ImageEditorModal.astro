@@ -1,0 +1,510 @@
+---
+---
+<dialog
+  id="nr-image-editor-modal"
+  class="ie-dialog"
+  aria-labelledby="ie-modal-title"
+>
+  <div class="ie-shell">
+    <header class="ie-head">
+      <div>
+        <h2 id="ie-modal-title" class="ie-title">Image Cropper &amp; Editor</h2>
+        <p id="ie-subtitle" class="ie-sub">Crop, rotate, adjust, and compress to WebP (max 1600px).</p>
+      </div>
+      <button type="button" id="ie-close-btn" class="ie-close" aria-label="Close image editor">✕</button>
+    </header>
+
+    <div id="ie-error-banner" class="ie-error hidden" role="alert"></div>
+
+    <div class="ie-body">
+      <div class="ie-stage-wrap">
+        <div id="ie-stage" class="ie-stage"></div>
+      </div>
+
+      <aside class="ie-controls">
+        <div class="ie-group">
+          <div class="ie-label">Aspect Ratio</div>
+          <div class="ie-presets" id="ie-presets">
+            <button type="button" data-ie-preset="16:9" class="ie-pill is-active">16:9 Hero</button>
+            <button type="button" data-ie-preset="1200x630" class="ie-pill">1200×630 OG</button>
+            <button type="button" data-ie-preset="1:1" class="ie-pill">1:1 Square</button>
+            <button type="button" data-ie-preset="9:16" class="ie-pill">9:16 Story</button>
+            <button type="button" data-ie-preset="free" class="ie-pill">Free</button>
+          </div>
+        </div>
+
+        <div class="ie-group">
+          <div class="ie-label">Transform</div>
+          <div class="ie-btn-grid">
+            <button type="button" id="ie-rot-left" class="ie-tool-btn">↺ -90°</button>
+            <button type="button" id="ie-rot-right" class="ie-tool-btn">↻ +90°</button>
+            <button type="button" id="ie-flip-h" class="ie-tool-btn">⇄ Flip H</button>
+            <button type="button" id="ie-flip-v" class="ie-tool-btn">⇅ Flip V</button>
+          </div>
+          <button type="button" id="ie-reset-btn" class="ie-tool-btn ie-reset">Reset Adjustments</button>
+        </div>
+
+        <div class="ie-group">
+          <label class="ie-slider-label" for="ie-zoom">
+            <span>Zoom</span>
+            <span id="ie-zoom-val">100%</span>
+          </label>
+          <input id="ie-zoom" type="range" min="0.5" max="3" step="0.05" value="1" class="ie-range" />
+
+          <label class="ie-slider-label" for="ie-brightness">
+            <span>Brightness</span>
+            <span id="ie-brightness-val">100%</span>
+          </label>
+          <input id="ie-brightness" type="range" min="80" max="130" step="1" value="100" class="ie-range" />
+
+          <label class="ie-slider-label" for="ie-contrast">
+            <span>Contrast</span>
+            <span id="ie-contrast-val">100%</span>
+          </label>
+          <input id="ie-contrast" type="range" min="80" max="130" step="1" value="100" class="ie-range" />
+        </div>
+      </aside>
+    </div>
+
+    <footer class="ie-foot">
+      <div id="ie-status" class="ie-status"></div>
+      <div class="ie-actions">
+        <button type="button" id="ie-cancel-btn" class="ie-btn ie-btn-ghost">Cancel</button>
+        <button type="button" id="ie-original-btn" class="ie-btn ie-btn-outline hidden">Upload Original</button>
+        <button type="button" id="ie-apply-btn" class="ie-btn ie-btn-primary">Crop &amp; Upload</button>
+      </div>
+    </footer>
+  </div>
+</dialog>
+
+<script>
+  import { NewsroomImageEditor, type AspectPreset } from '../../lib/client/imageEditor';
+
+  interface OpenImageEditorOptions {
+    mode: 'upload' | 'edit-copy';
+    file?: File;
+    src?: string;
+    filename?: string;
+    defaultPreset?: AspectPreset;
+    onApply: (file: File, isOriginal: boolean) => Promise<void> | void;
+  }
+
+  declare global {
+    interface Window {
+      openImageEditor?: (opts: OpenImageEditorOptions) => void;
+    }
+  }
+
+  const editor = new NewsroomImageEditor();
+  let currentOpts: OpenImageEditorOptions | null = null;
+  let activeObjectUrl: string | null = null;
+  let activePreset: AspectPreset = '16:9';
+
+  function getEls() {
+    return {
+      dialog: document.getElementById('nr-image-editor-modal') as HTMLDialogElement | null,
+      stage: document.getElementById('ie-stage') as HTMLElement | null,
+      title: document.getElementById('ie-modal-title'),
+      subtitle: document.getElementById('ie-subtitle'),
+      err: document.getElementById('ie-error-banner'),
+      status: document.getElementById('ie-status'),
+      applyBtn: document.getElementById('ie-apply-btn') as HTMLButtonElement | null,
+      originalBtn: document.getElementById('ie-original-btn') as HTMLButtonElement | null,
+      zoom: document.getElementById('ie-zoom') as HTMLInputElement | null,
+      zoomVal: document.getElementById('ie-zoom-val'),
+      brightness: document.getElementById('ie-brightness') as HTMLInputElement | null,
+      brightnessVal: document.getElementById('ie-brightness-val'),
+      contrast: document.getElementById('ie-contrast') as HTMLInputElement | null,
+      contrastVal: document.getElementById('ie-contrast-val'),
+    };
+  }
+
+  function showError(msg: string) {
+    const { err } = getEls();
+    if (!err) return;
+    if (!msg) {
+      err.textContent = '';
+      err.classList.add('hidden');
+    } else {
+      err.textContent = msg;
+      err.classList.remove('hidden');
+    }
+  }
+
+  function resetSliders() {
+    const { zoom, zoomVal, brightness, brightnessVal, contrast, contrastVal } = getEls();
+    if (zoom) zoom.value = '1';
+    if (zoomVal) zoomVal.textContent = '100%';
+    if (brightness) brightness.value = '100';
+    if (brightnessVal) brightnessVal.textContent = '100%';
+    if (contrast) contrast.value = '100';
+    if (contrastVal) contrastVal.textContent = '100%';
+  }
+
+  function setPresetUi(preset: AspectPreset) {
+    activePreset = preset;
+    document.querySelectorAll('[data-ie-preset]').forEach((b) => {
+      b.classList.toggle('is-active', b.getAttribute('data-ie-preset') === preset);
+    });
+  }
+
+  function closeModal() {
+    const { dialog } = getEls();
+    editor.destroy();
+    if (activeObjectUrl) {
+      URL.revokeObjectURL(activeObjectUrl);
+      activeObjectUrl = null;
+    }
+    showError('');
+    currentOpts = null;
+    if (dialog?.open) dialog.close();
+  }
+
+  function bindEvents() {
+    const els = getEls();
+    if (!els.dialog || els.dialog.dataset.ieBound === '1') return;
+    els.dialog.dataset.ieBound = '1';
+
+    document.getElementById('ie-close-btn')?.addEventListener('click', closeModal);
+    document.getElementById('ie-cancel-btn')?.addEventListener('click', closeModal);
+    els.dialog.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      closeModal();
+    });
+
+    document.querySelectorAll('[data-ie-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = (btn.getAttribute('data-ie-preset') || 'free') as AspectPreset;
+        setPresetUi(p);
+        editor.setAspectRatio(p);
+      });
+    });
+
+    document.getElementById('ie-rot-left')?.addEventListener('click', () => editor.rotate(-90));
+    document.getElementById('ie-rot-right')?.addEventListener('click', () => editor.rotate(90));
+    document.getElementById('ie-flip-h')?.addEventListener('click', () => editor.flipHorizontal());
+    document.getElementById('ie-flip-v')?.addEventListener('click', () => editor.flipVertical());
+    document.getElementById('ie-reset-btn')?.addEventListener('click', () => {
+      editor.reset(activePreset);
+      resetSliders();
+      showError('');
+    });
+
+    els.zoom?.addEventListener('input', () => {
+      const v = parseFloat(els.zoom?.value || '1');
+      if (els.zoomVal) els.zoomVal.textContent = `${Math.round(v * 100)}%`;
+      editor.setZoom(v);
+    });
+
+    const onFilterChange = () => {
+      const b = parseInt(els.brightness?.value || '100', 10);
+      const c = parseInt(els.contrast?.value || '100', 10);
+      if (els.brightnessVal) els.brightnessVal.textContent = `${b}%`;
+      if (els.contrastVal) els.contrastVal.textContent = `${c}%`;
+      editor.setFilters(b, c);
+    };
+    els.brightness?.addEventListener('input', onFilterChange);
+    els.contrast?.addEventListener('input', onFilterChange);
+
+    els.originalBtn?.addEventListener('click', async () => {
+      if (!currentOpts?.file || !els.applyBtn || !els.originalBtn) return;
+      showError('');
+      if (els.status) els.status.textContent = 'Uploading original…';
+      els.originalBtn.disabled = true;
+      els.applyBtn.disabled = true;
+      try {
+        await currentOpts.onApply(currentOpts.file, true);
+        closeModal();
+      } catch (err: any) {
+        showError(err?.message || 'Upload failed.');
+      } finally {
+        els.originalBtn.disabled = false;
+        els.applyBtn.disabled = false;
+        if (els.status) els.status.textContent = '';
+      }
+    });
+
+    els.applyBtn?.addEventListener('click', async () => {
+      if (!currentOpts || !els.applyBtn) return;
+      showError('');
+      const name = currentOpts.file?.name || currentOpts.filename || 'image';
+      if (els.status) els.status.textContent = 'Processing WebP…';
+      els.applyBtn.disabled = true;
+      if (els.originalBtn) els.originalBtn.disabled = true;
+      try {
+        const res = await editor.exportWebP(name);
+        if (els.status) {
+          els.status.textContent = `Uploading ${res.width}×${res.height} WebP (${Math.round(res.sizeBytes / 1024)} KB)…`;
+        }
+        await currentOpts.onApply(res.file, false);
+        closeModal();
+      } catch (err: any) {
+        showError(err?.message || 'Could not process image.');
+      } finally {
+        els.applyBtn.disabled = false;
+        if (els.originalBtn) els.originalBtn.disabled = false;
+        if (els.status) els.status.textContent = '';
+      }
+    });
+  }
+
+  window.openImageEditor = (opts: OpenImageEditorOptions) => {
+    bindEvents();
+    const els = getEls();
+    if (!els.dialog || !els.stage) return;
+
+    currentOpts = opts;
+    showError('');
+    resetSliders();
+    if (els.status) els.status.textContent = '';
+
+    const isUpload = opts.mode === 'upload';
+    if (els.title) {
+      els.title.textContent = isUpload ? 'Crop & Edit Before Upload' : 'Edit Copy (Non-Destructive)';
+    }
+    if (els.subtitle) {
+      els.subtitle.textContent = isUpload
+        ? 'Exports compressed WebP (max 1600px), or click Upload Original for breaking news.'
+        : 'Saves as a brand-new WebP copy in R2/D1. Original file remains untouched.';
+    }
+    if (els.applyBtn) {
+      els.applyBtn.textContent = isUpload ? 'Crop & Upload' : 'Save Edited Copy';
+    }
+    if (els.originalBtn) {
+      els.originalBtn.classList.toggle('hidden', !isUpload || !opts.file);
+    }
+
+    const preset = opts.defaultPreset || '16:9';
+    setPresetUi(preset);
+
+    let src = '';
+    let isRemote = false;
+    if (activeObjectUrl) {
+      URL.revokeObjectURL(activeObjectUrl);
+      activeObjectUrl = null;
+    }
+    if (opts.file) {
+      activeObjectUrl = URL.createObjectURL(opts.file);
+      src = activeObjectUrl;
+    } else if (opts.src) {
+      src = opts.src;
+      isRemote = true;
+    } else {
+      return;
+    }
+
+    els.dialog.showModal();
+    editor.mount(els.stage, src, isRemote, preset);
+  };
+
+  bindEvents();
+  document.addEventListener('astro:page-load', bindEvents);
+</script>
+
+<style>
+  .ie-dialog {
+    width: min(1040px, 96vw);
+    max-height: 94vh;
+    padding: 0;
+    border: 1px solid #cbd5e1;
+    border-radius: 14px;
+    background: #ffffff;
+    color: #0f172a;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+    overflow: hidden;
+  }
+  .ie-dialog::backdrop {
+    background: rgba(15, 23, 42, 0.6);
+    backdrop-filter: blur(2px);
+  }
+  .ie-shell {
+    display: flex;
+    flex-direction: column;
+    max-height: 94vh;
+  }
+  .ie-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 18px;
+    border-bottom: 1px solid #e2e8f0;
+    background: #f8fafc;
+  }
+  .ie-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #0f172a;
+  }
+  .ie-sub {
+    margin: 2px 0 0;
+    font-size: 0.78rem;
+    color: #64748b;
+  }
+  .ie-close {
+    width: 34px;
+    height: 34px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #fff;
+    cursor: pointer;
+    font-size: 0.9rem;
+    color: #0f172a;
+  }
+  .ie-error {
+    margin: 10px 18px 0;
+    padding: 9px 12px;
+    border: 1px solid #fca5a5;
+    border-radius: 8px;
+    background: #fef2f2;
+    color: #991b1b;
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+  .hidden { display: none !important; }
+  .ie-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 265px;
+    gap: 16px;
+    padding: 16px 18px;
+    overflow-y: auto;
+    flex: 1;
+  }
+  .ie-stage-wrap {
+    background: #0f172a;
+    border-radius: 10px;
+    overflow: hidden;
+    min-height: 320px;
+    height: min(56vh, 460px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ie-stage {
+    width: 100%;
+    height: 100%;
+  }
+  .ie-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .ie-group {
+    padding: 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #f8fafc;
+    display: grid;
+    gap: 8px;
+  }
+  .ie-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #475569;
+  }
+  .ie-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .ie-pill {
+    padding: 5px 9px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #fff;
+    color: #0f172a;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .ie-pill.is-active {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+    color: #fff;
+  }
+  .ie-btn-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .ie-tool-btn {
+    padding: 6px 8px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #fff;
+    color: #0f172a;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .ie-tool-btn:hover { background: #eff6ff; border-color: #93c5fd; }
+  .ie-reset { width: 100%; }
+  .ie-slider-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #334155;
+    margin-top: 2px;
+  }
+  .ie-range {
+    width: 100%;
+    accent-color: #1d4ed8;
+  }
+  .ie-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 18px;
+    border-top: 1px solid #e2e8f0;
+    background: #f8fafc;
+  }
+  .ie-status {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #1d4ed8;
+  }
+  .ie-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .ie-btn {
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    min-height: 38px;
+  }
+  .ie-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .ie-btn-ghost {
+    border: 1px solid transparent;
+    background: transparent;
+    color: #475569;
+  }
+  .ie-btn-outline {
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: #0f172a;
+  }
+  .ie-btn-primary {
+    border: 1px solid #1d4ed8;
+    background: #1d4ed8;
+    color: #fff;
+  }
+  @media (max-width: 780px) {
+    .ie-body {
+      grid-template-columns: 1fr;
+    }
+    .ie-stage-wrap {
+      height: 44vh;
+      min-height: 240px;
+    }
+  }
+</style>

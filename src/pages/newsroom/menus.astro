@@ -48,7 +48,7 @@ try {
       categories.length > 0
         ? categories.map((c: any) => ({ label: c.label, url: `/category/${c.slug}` }))
         : NEWSROOM_CONFIG.desks.map((d) => ({ label: d.name, url: `/category/${d.slug}` }));
-    const defaults = [{ label: CMS_CONFIG.locale === 'en' ? 'Home' : 'होम', url: '/' }, ...deskItems];
+    const defaults = [{ label: 'Home', url: '/' }, ...deskItems];
     const baseTs = Date.now();
     for (let i = 0; i < defaults.length; i++) {
       await db
@@ -84,11 +84,11 @@ const categoryList =
   <div class="cms-grid-2">
     <div style="display:grid; gap:16px;">
       <section class="cms-panel">
-        <h2 style="margin:0 0 10px; font-size:16px;">श्रेणियां व पेज जोड़ें (WordPress Style)</h2>
+        <h2 style="margin:0 0 10px; font-size:16px;">Add Categories & Pages</h2>
         <div class="cat-checklist">
           <label class="cat-check-item">
-            <input type="checkbox" class="wp-menu-check" data-label="होम" data-url="/" />
-            <span>होम (/)</span>
+            <input type="checkbox" class="wp-menu-check" data-label="Home" data-url="/" />
+            <span>Home (/)</span>
           </label>
           {categoryList.map((c: any) => (
             <label class="cat-check-item">
@@ -98,17 +98,17 @@ const categoryList =
           ))}
         </div>
         <button type="button" id="bulk-add-btn" class="cms-btn" style="margin-top:10px; width:100%; justify-content:center;">
-          चयनित को मेनू में जोड़ें
+          Add Selected to Menu
         </button>
       </section>
 
       <section class="cms-panel">
-        <h2 id="form-heading" style="margin:0 0 14px; font-size:16px;">कस्टम लिंक जोड़ें / संपादित करें</h2>
+        <h2 id="form-heading" style="margin:0 0 14px; font-size:16px;">Add / Edit Custom Link</h2>
         <form id="menu-form" style="display:grid; gap:12px;">
           <input id="m-id" type="hidden" value="" />
           <div>
-            <label class="cms-label" for="m-label">लेबल (Label) *</label>
-            <input id="m-label" class="cms-input" type="text" required placeholder="जैसे: बीकानेर" />
+            <label class="cms-label" for="m-label">Label *</label>
+            <input id="m-label" class="cms-input" type="text" required placeholder="e.g. Services" />
           </div>
           <div>
             <label class="cms-label" for="m-url">लिंक (URL) *</label>
@@ -205,7 +205,7 @@ const categoryList =
       labelInput.value = '';
       urlInput.value = '';
       parentInput.value = '';
-      heading.textContent = 'कस्टम लिंक जोड़ें / संपादित करें';
+      heading.textContent = 'Add / Edit Custom Link';
       submitBtn.textContent = 'मेनू में जोड़ें';
       cancelBtn.style.display = 'none';
       if (errEl) errEl.style.display = 'none';

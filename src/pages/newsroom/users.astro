@@ -34,53 +34,53 @@ try {
 } catch {}
 ---
 
-<NewsroomLayout title="टीम और लेखक (Users & Authors)" activeNav="users">
+<NewsroomLayout title="Users & Authors" activeNav="users">
   <div class="users-tabs">
-    <button type="button" class="cms-btn cms-btn-primary u-tab-btn is-active" data-tab="team">टीम सदस्य (Team &amp; Roles)</button>
-    <button type="button" class="cms-btn u-tab-btn" data-tab="bylines">लेखक बाइलाइन (Bylines &amp; Reporters)</button>
+    <button type="button" class="cms-btn cms-btn-primary u-tab-btn is-active" data-tab="team">Team & Roles</button>
+    <button type="button" class="cms-btn u-tab-btn" data-tab="bylines">Authors & Bylines</button>
   </div>
 
   <!-- TAB 1: TEAM MEMBERS -->
   <section id="tab-panel-team" class="u-tab-panel">
     <div class="cms-panel">
-      <h2 class="panel-title">नया टीम सदस्य जोड़ें (Add User)</h2>
+      <h2 class="panel-title">Add Team Member</h2>
       <form id="add-user-form" class="users-form-grid">
         <div>
-          <label class="cms-label" for="u-name">पूरा नाम *</label>
-          <input id="u-name" class="cms-input" type="text" required placeholder="जैसे: राजेश शर्मा" />
+          <label class="cms-label" for="u-name">Full Name *</label>
+          <input id="u-name" class="cms-input" type="text" required placeholder="e.g. Alex Sharma" />
         </div>
         <div>
-          <label class="cms-label" for="u-email">ईमेल *</label>
+          <label class="cms-label" for="u-email">Email *</label>
           <input id="u-email" class="cms-input" type="email" required placeholder="reporter@domain.com" />
         </div>
         <div>
-          <label class="cms-label" for="u-password">पासवर्ड (न्यूनतम 8 अक्षर) *</label>
+          <label class="cms-label" for="u-password">Password (min 8 chars) *</label>
           <input id="u-password" class="cms-input" type="password" required minlength="8" placeholder="••••••••" />
         </div>
         <div>
-          <label class="cms-label" for="u-role">भूमिका (Role)</label>
+          <label class="cms-label" for="u-role">Role</label>
           <select id="u-role" class="cms-select">
-            <option value="editor">Editor (सभी खबरें + श्रेणियां)</option>
-            <option value="author" selected>Author (स्वयं की खबरें लिखें व प्रकाशित करें)</option>
-            <option value="contributor">Contributor (केवल ड्राफ्ट / Review के लिए भेजें)</option>
-            <option value="admin">Admin (पूर्ण नियंत्रण)</option>
+            <option value="editor">Editor (All posts + categories)</option>
+            <option value="author" selected>Author (Write & publish own posts)</option>
+            <option value="contributor">Contributor (Draft / submit for review)</option>
+            <option value="admin">Admin (Full access)</option>
           </select>
         </div>
         <div>
-          <label class="cms-label" for="u-designation">पदनाम (Byline Designation)</label>
-          <input id="u-designation" class="cms-input" type="text" placeholder="जैसे: वरिष्ठ संवाददाता" />
+          <label class="cms-label" for="u-designation">Designation / Title</label>
+          <input id="u-designation" class="cms-input" type="text" placeholder="e.g. Senior Editor" />
         </div>
         <div>
-          <label class="cms-label" for="u-byline-link">मौजूदा बाइलाइन से जोड़ें (वैकल्पिक)</label>
+          <label class="cms-label" for="u-byline-link">Link to existing author profile (optional)</label>
           <select id="u-byline-link" class="cms-select">
-            <option value="">-- स्वतः नई बाइलाइन बनाएं --</option>
+            <option value="">-- Auto-create author profile --</option>
             {bylines.map((b) => (
               <option value={b.id}>{b.display_name} ({b.slug})</option>
             ))}
           </select>
         </div>
         <div class="users-form-actions">
-          <button type="submit" class="cms-btn cms-btn-primary">टीम सदस्य जोड़ें</button>
+          <button type="submit" class="cms-btn cms-btn-primary">Add User</button>
           <span id="u-create-msg" class="form-msg"></span>
         </div>
       </form>
@@ -90,10 +90,10 @@ try {
       <table class="cms-table">
         <thead>
           <tr>
-            <th>नाम व ईमेल</th>
-            <th>भूमिका (Role)</th>
-            <th>लिंक्ड बाइलाइन (Public Author)</th>
-            <th>कार्रवाई</th>
+            <th>Name & Email</th>
+            <th>Role</th>
+            <th>Public Author</th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody id="users-tbody">
@@ -180,7 +180,7 @@ try {
             <th>लेखक (Author)</th>
             <th>पदनाम</th>
             <th>स्लग</th>
-            <th>कार्रवाई</th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody id="bylines-tbody">

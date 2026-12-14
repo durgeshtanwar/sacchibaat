@@ -113,22 +113,37 @@ export const POST: APIRoute = async ({ request }) => {
 
     if (!title || !slug) return jsonResponse({ error: 'Title and valid slug are required' }, 400);
 
-    const existing = await db.prepare(`SELECT id FROM cms_blocks WHERE id = ? LIMIT 1`).bind(id).first();
-    if (existing) {
+    const existingById = body.id
+      ? await db.prepare(`SELECT id FROM cms_blocks WHERE id = ? LIMIT 1`).bind(id).first()
+      : null;
+    const existingBySlug = await db.prepare(`SELECT id FROM cms_blocks WHERE slug = ? LIMIT 1`).bind(slug).first();
+
+    if (existingById) {
+      if (existingBySlug && String(existingBySlug.id) !== String(existingById.id)) {
+        return jsonResponse({ error: `Block slug "${slug}" is already used by another block.` }, 409);
+      }
       await db
         .prepare(
           `UPDATE cms_blocks SET slug = ?, title = ?, block_type = ?, config_json = ?, is_active = ?, updated_at = ? WHERE id = ?`
         )
         .bind(slug, title, blockType, configJson, isActive, now, id)
         .run();
-    } else {
-      await db
-        .prepare(
-          `INSERT INTO cms_blocks (id, slug, title, block_type, config_json, is_active, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
-        )
-        .bind(id, slug, title, blockType, configJson, isActive, now)
-        .run();
+      return jsonResponse({ ok: true, id, slug });
     }
+
+    if (existingBySlug) {
+      return jsonResponse(
+        { error: `Block "${slug}" already exists. Click it in the list to edit or add items, or choose a different slug.` },
+        409
+      );
+    }
+
+    await db
+      .prepare(
+        `INSERT INTO cms_blocks (id, slug, title, block_type, config_json, is_active, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(id, slug, title, blockType, configJson, isActive, now)
+      .run();
     return jsonResponse({ ok: true, id, slug });
   } catch (err: any) {
     return jsonResponse({ error: err?.message || 'Failed to save block' }, 500);

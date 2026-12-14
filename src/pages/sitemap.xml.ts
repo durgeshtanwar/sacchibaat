@@ -16,22 +16,34 @@ export const GET: APIRoute = async ({ url }) => {
   const db = (env as any)?.DB;
   const isNewsroom = CMS_CONFIG.vertical === 'newsroom';
 
+  const seen = new Set<string>();
+  const urlEntries: string[] = [];
+
+  const addUrl = (path: string, lastmod = '', changefreq = '') => {
+    const loc = `${origin}${path.startsWith('/') ? path : `/${path}`}`;
+    if (seen.has(loc)) return;
+    seen.add(loc);
+    const meta = [
+      lastmod ? `<lastmod>${escapeXml(lastmod)}</lastmod>` : '',
+      changefreq ? `<changefreq>${changefreq}</changefreq>` : '',
+    ].join('');
+    urlEntries.push(`  <url><loc>${escapeXml(loc)}</loc>${meta}</url>`);
+  };
+
   const staticPaths = isNewsroom
     ? ['/', '/about', '/contact', '/advertise', '/web-stories']
-    : ['/', '/about', '/contact'];
+    : CMS_CONFIG.vertical === 'clinic'
+      ? ['/', '/about', '/services', '/gallery', '/insights', '/contact']
+      : ['/', '/about', '/services', '/insights', '/contact'];
 
-  const urlEntries: string[] = staticPaths.map(
-    (p) => `  <url><loc>${escapeXml(`${origin}${p}`)}</loc><changefreq>daily</changefreq></url>`
-  );
+  for (const p of staticPaths) addUrl(p, '', 'weekly');
 
   if (db) {
     if (isNewsroom && isModuleEnabled('desks')) {
       try {
         const res = await db.prepare(`SELECT slug FROM taxonomies WHERE name = 'category' ORDER BY sort_order ASC`).all();
         for (const d of res?.results || []) {
-          if (d?.slug) {
-            urlEntries.push(`  <url><loc>${escapeXml(`${origin}/category/${d.slug}`)}</loc><changefreq>daily</changefreq></url>`);
-          }
+          if (d?.slug) addUrl(`/category/${d.slug}`, '', 'daily');
         }
       } catch {}
     }
@@ -40,11 +52,9 @@ export const GET: APIRoute = async ({ url }) => {
       try {
         const res = await db.prepare(`SELECT slug, updated_at FROM cms_pages WHERE status = 'published'`).all();
         for (const p of res?.results || []) {
-          if (!p?.slug || ['about', 'contact'].includes(String(p.slug))) continue;
+          if (!p?.slug) continue;
           const lastmod = p.updated_at ? String(p.updated_at).slice(0, 10) : '';
-          urlEntries.push(
-            `  <url><loc>${escapeXml(`${origin}/${p.slug}`)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</url>`
-          );
+          addUrl(`/${p.slug}`, lastmod);
         }
       } catch {}
     }
@@ -60,15 +70,13 @@ export const GET: APIRoute = async ({ url }) => {
           .all();
         for (const a of res?.results || []) {
           if (!a?.slug) continue;
-          let postPath = `/posts/${a.slug}`;
+          let postPath = `/insights/${a.slug}`;
           if (isNewsroom && a.published_at) {
             const [y = '2026', m = '01', d = '01'] = String(a.published_at).split('T')[0].split('-');
             postPath = `/${y}/${m}/${d}/${a.slug}/`;
           }
           const lastmod = a.published_at ? String(a.published_at).slice(0, 10) : '';
-          urlEntries.push(
-            `  <url><loc>${escapeXml(`${origin}${postPath}`)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</url>`
-          );
+          addUrl(postPath, lastmod);
         }
       } catch {}
     }
@@ -81,9 +89,7 @@ export const GET: APIRoute = async ({ url }) => {
         for (const s of res?.results || []) {
           if (!s?.slug) continue;
           const lastmod = s.updated_at ? String(s.updated_at).slice(0, 10) : '';
-          urlEntries.push(
-            `  <url><loc>${escapeXml(`${origin}/web-stories/${s.slug}`)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</url>`
-          );
+          addUrl(`/web-stories/${s.slug}`, lastmod);
         }
       } catch {}
     }

@@ -1,14 +1,37 @@
 ---
 import { requireNewsroomAuth } from '../lib/newsroomAuth';
+import { getCmsPageBySlug } from '../lib/headlessCms';
+import { CMS_CONFIG } from '../config/cms.config';
 
 interface Props {
   editPostId?: string;
+  editPageId?: string;
 }
 
-const { editPostId } = Astro.props;
+const { editPostId, editPageId } = Astro.props;
 const auth = await requireNewsroomAuth(Astro.request);
 const user = auth?.user;
 const isAdmin = auth?.role === 'admin';
+const isEditorOrAdmin = auth?.role === 'admin' || auth?.role === 'editor';
+const isHindi = CMS_CONFIG.locale === 'hi';
+
+let resolvedEditPageId = editPageId || '';
+if (user && isEditorOrAdmin && !editPostId && !resolvedEditPageId) {
+  const path = Astro.url.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+  if (!path.startsWith('newsroom') && !path.startsWith('api/')) {
+    const candidateSlug = path || 'home';
+    const matchedPage = await getCmsPageBySlug(candidateSlug, true);
+    if (matchedPage?.id) {
+      resolvedEditPageId = matchedPage.id;
+    }
+  }
+}
+
+const newLabel = isHindi ? '+ नई खबर' : `+ ${CMS_CONFIG.labels.newPost || 'New Article'}`;
+const editPostLabel = isHindi ? '✎ संपादित करें (Edit)' : '✎ Edit Post';
+const editPageLabel = isHindi ? '✎ पेज संपादित करें' : '✎ Edit Page';
+const pagesLabel = isHindi ? 'पेज' : 'Pages';
+const logoutLabel = isHindi ? 'लॉगआउट' : 'Sign Out';
 ---
 
 {user && (
@@ -16,17 +39,27 @@ const isAdmin = auth?.role === 'admin';
     <div class="wp-admin-bar__inner">
       <div class="wp-admin-bar__left">
         <a href="/newsroom" class="wp-ab-link wp-ab-brand">TectraCMS</a>
-        <a href="/newsroom/articles/new" class="wp-ab-link">+ नई खबर</a>
+        <a href="/newsroom/articles/new" class="wp-ab-link">{newLabel}</a>
         {editPostId && (
           <a href={`/newsroom/articles/${editPostId}`} class="wp-ab-link wp-ab-edit">
-            ✎ संपादित करें (Edit)
+            {editPostLabel}
+          </a>
+        )}
+        {!editPostId && resolvedEditPageId && isEditorOrAdmin && (
+          <a href={`/newsroom/pages/${resolvedEditPageId}`} class="wp-ab-link wp-ab-edit">
+            {editPageLabel}
+          </a>
+        )}
+        {!editPostId && !resolvedEditPageId && isEditorOrAdmin && (
+          <a href="/newsroom/pages" class="wp-ab-link wp-ab-hide-sm">
+            {pagesLabel}
           </a>
         )}
         {isAdmin && <a href="/newsroom/google" class="wp-ab-link wp-ab-hide-sm">Google Kit</a>}
       </div>
       <div class="wp-admin-bar__right">
         <span class="wp-ab-user wp-ab-hide-sm">{auth?.email}</span>
-        <button type="button" id="wp-ab-logout" class="wp-ab-btn">लॉगआउट</button>
+        <button type="button" id="wp-ab-logout" class="wp-ab-btn">{logoutLabel}</button>
       </div>
     </div>
   </div>
@@ -34,12 +67,21 @@ const isAdmin = auth?.role === 'admin';
 
 {user && (
   <script is:inline>
-    document.getElementById('wp-ab-logout')?.addEventListener('click', async () => {
-      try {
-        await fetch('/api/newsroom/logout', { method: 'POST' });
-      } catch {}
-      window.location.reload();
-    });
+    (() => {
+      const bindLogout = () => {
+        const btn = document.getElementById('wp-ab-logout');
+        if (!btn || btn.dataset.bound === '1') return;
+        btn.dataset.bound = '1';
+        btn.addEventListener('click', async () => {
+          try {
+            await fetch('/api/newsroom/logout', { method: 'POST' });
+          } catch {}
+          window.location.reload();
+        });
+      };
+      bindLogout();
+      document.addEventListener('astro:page-load', bindLogout);
+    })();
   </script>
 )}
 

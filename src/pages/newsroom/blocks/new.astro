@@ -1,0 +1,21 @@
+---
+import NewsroomLayout from '../../../layouts/NewsroomLayout.astro';
+import BlockEditor from '../../../components/BlockEditor';
+import { isModuleEnabled } from '../../../config/cms.config';
+import { requireNewsroomAuth } from '../../../lib/newsroomAuth';
+
+if (!isModuleEnabled('blocks')) return new Response(null, { status: 404 });
+
+const auth = await requireNewsroomAuth(Astro.request, ['admin', 'editor']);
+if (!auth) return Astro.redirect('/sign-in?next=%2Fnewsroom%2Fblocks%2Fnew');
+if (auth.forbidden) return Astro.redirect('/newsroom');
+---
+
+<NewsroomLayout title="New Content Block" activeNav="blocks">
+  <div style="margin-bottom:14px;">
+    <a href="/newsroom/blocks" style="font-size:13px;font-weight:600;color:#1d4ed8;text-decoration:none;">
+      ← Back to All Blocks
+    </a>
+  </div>
+  <BlockEditor client:only="react" mode="create" />
+</NewsroomLayout>

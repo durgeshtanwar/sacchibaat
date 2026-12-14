@@ -1,0 +1,166 @@
+---
+interface Props {
+  id: string;
+  title?: string;
+  triggerLabel?: string;
+  triggerClass?: string;
+}
+
+const {
+  id,
+  title = 'Start a Project',
+  triggerLabel,
+  triggerClass = 'tf-modal-trigger',
+} = Astro.props;
+---
+
+{triggerLabel && (
+  <button type="button" class={triggerClass} data-open-dialog={id}>
+    {triggerLabel}
+  </button>
+)}
+
+<dialog id={id} class="tf-dialog" aria-labelledby={`${id}-title`}>
+  <div class="tf-dialog-inner">
+    <header class="tf-dialog-head">
+      <h2 id={`${id}-title`}>{title}</h2>
+      <button type="button" class="tf-dialog-close" data-close-dialog={id} aria-label="Close dialog">
+        ✕
+      </button>
+    </header>
+    <div class="tf-dialog-body">
+      <slot />
+    </div>
+  </div>
+</dialog>
+
+<style>
+  .tf-modal-trigger {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0.65rem 1.25rem;
+    border: 2px solid #0f172a;
+    background: #1d4ed8;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+  }
+  .tf-dialog {
+    margin: auto;
+    padding: 0;
+    width: min(94vw, 620px);
+    max-height: 90vh;
+    border: 2.5px solid #0f172a;
+    background: #ffffff;
+    box-shadow: 6px 6px 0 #0f172a;
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+    transition: opacity 0.2s ease, transform 0.2s ease, overlay 0.2s allow-discrete, display 0.2s allow-discrete;
+  }
+  .tf-dialog[open] {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  @starting-style {
+    .tf-dialog[open] {
+      opacity: 0;
+      transform: translateY(10px) scale(0.98);
+    }
+  }
+  .tf-dialog::backdrop {
+    background: rgba(15, 23, 42, 0.58);
+  }
+  .tf-dialog-inner {
+    display: flex;
+    flex-direction: column;
+    max-height: 90vh;
+  }
+  .tf-dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem 1.25rem;
+    border-bottom: 2px solid #0f172a;
+    background: #faf8f5;
+  }
+  .tf-dialog-head h2 {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: #0f172a;
+  }
+  .tf-dialog-close {
+    width: 36px;
+    height: 36px;
+    border: 2px solid #0f172a;
+    background: #ffffff;
+    color: #0f172a;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .tf-dialog-body {
+    padding: 1.25rem;
+    overflow-y: auto;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tf-dialog {
+      transition: none;
+    }
+  }
+</style>
+
+<script>
+  const controllers: AbortController[] = [];
+
+  function initDialogs() {
+    cleanupDialogs();
+    const ac = new AbortController();
+    controllers.push(ac);
+
+    document.querySelectorAll<HTMLButtonElement>('[data-open-dialog]').forEach((btn) => {
+      btn.addEventListener(
+        'click',
+        () => {
+          const id = btn.dataset.openDialog;
+          const dialog = id ? (document.getElementById(id) as HTMLDialogElement | null) : null;
+          dialog?.showModal();
+        },
+        { signal: ac.signal }
+      );
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('[data-close-dialog]').forEach((btn) => {
+      btn.addEventListener(
+        'click',
+        () => {
+          const id = btn.dataset.closeDialog;
+          const dialog = id ? (document.getElementById(id) as HTMLDialogElement | null) : null;
+          dialog?.close();
+        },
+        { signal: ac.signal }
+      );
+    });
+
+    document.querySelectorAll<HTMLDialogElement>('dialog.tf-dialog').forEach((dialog) => {
+      dialog.addEventListener(
+        'click',
+        (ev) => {
+          if (ev.target === dialog) dialog.close();
+        },
+        { signal: ac.signal }
+      );
+    });
+  }
+
+  function cleanupDialogs() {
+    while (controllers.length > 0) controllers.pop()?.abort();
+  }
+
+  document.addEventListener('astro:page-load', initDialogs);
+  document.addEventListener('astro:before-swap', cleanupDialogs);
+</script>

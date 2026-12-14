@@ -1,0 +1,201 @@
+---
+export interface FaqItem {
+  question: string;
+  answer: string;
+  category?: string;
+}
+
+interface Props {
+  items: FaqItem[];
+  groupName?: string;
+  showCategories?: boolean;
+  class?: string;
+}
+
+const {
+  items = [],
+  groupName = `faq-${Math.random().toString(36).slice(2, 8)}`,
+  showCategories = true,
+  class: className = '',
+} = Astro.props;
+
+const categories = Array.from(
+  new Set(items.map((i) => String(i.category || '').trim()).filter(Boolean))
+);
+const hasCats = showCategories && categories.length > 1;
+const rootId = `${groupName}-wrap`;
+---
+
+<div class:list={['tf-faq', className]} id={rootId} data-faq-root>
+  {hasCats && (
+    <div class="tf-faq-cats" role="tablist" aria-label="FAQ Categories">
+      <button type="button" class="tf-faq-cat is-active" data-faq-cat="all" role="tab" aria-selected="true">
+        All
+      </button>
+      {categories.map((cat) => (
+        <button type="button" class="tf-faq-cat" data-faq-cat={cat} role="tab" aria-selected="false">
+          {cat}
+        </button>
+      ))}
+    </div>
+  )}
+
+  <div class="tf-faq-list">
+    {items.map((item, idx) => (
+      <details
+        class="tf-faq-item"
+        name={groupName}
+        data-faq-item-cat={String(item.category || '').trim()}
+        open={idx === 0}
+      >
+        <summary class="tf-faq-summary">
+          <span class="tf-faq-q">{item.question}</span>
+          <span class="tf-faq-chevron" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </span>
+        </summary>
+        <div class="tf-faq-answer">
+          {item.category && <div class="tf-faq-tag">{item.category}</div>}
+          <p>{item.answer}</p>
+        </div>
+      </details>
+    ))}
+  </div>
+</div>
+
+<style>
+  .tf-faq {
+    width: 100%;
+  }
+  .tf-faq-cats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+  }
+  .tf-faq-cat {
+    border: 1px solid #0f172a;
+    background: #ffffff;
+    color: #0f172a;
+    padding: 0.45rem 0.9rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+  }
+  .tf-faq-cat.is-active {
+    background: #0f172a;
+    color: #fde047;
+  }
+  .tf-faq-list {
+    display: grid;
+    gap: 0;
+    border-top: 1px solid #0f172a;
+  }
+  .tf-faq-item {
+    border: 1px solid #0f172a;
+    border-top: 0;
+    background: #ffffff;
+  }
+  .tf-faq-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.25rem;
+    cursor: pointer;
+    list-style: none;
+    font-weight: 700;
+    font-size: 1rem;
+    line-height: 1.5;
+    color: #0f172a;
+  }
+  @media (min-width: 768px) {
+    .tf-faq-summary {
+      padding: 1.5rem;
+    }
+  }
+  .tf-faq-summary::-webkit-details-marker {
+    display: none;
+  }
+  .tf-faq-chevron {
+    flex-shrink: 0;
+    display: inline-flex;
+    transition: transform 0.2s ease;
+  }
+  .tf-faq-item[open] .tf-faq-chevron {
+    transform: rotate(180deg);
+  }
+  .tf-faq-answer {
+    padding: 0 1.25rem 1.25rem;
+    color: #334155;
+    font-size: 0.95rem;
+    line-height: 1.75;
+  }
+  @media (min-width: 768px) {
+    .tf-faq-answer {
+      padding: 0 1.5rem 1.5rem;
+    }
+  }
+  .tf-faq-answer p {
+    margin: 0;
+  }
+  .tf-faq-tag {
+    display: inline-block;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #1d4ed8;
+    margin-bottom: 0.35rem;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tf-faq-chevron {
+      transition: none;
+    }
+  }
+</style>
+
+{hasCats && (
+  <script>
+    const abortControllers: AbortController[] = [];
+
+    function initFaqCats() {
+      cleanupFaqCats();
+      document.querySelectorAll<HTMLElement>('[data-faq-root]').forEach((root) => {
+        const ac = new AbortController();
+        abortControllers.push(ac);
+        const buttons = root.querySelectorAll<HTMLButtonElement>('[data-faq-cat]');
+        const items = root.querySelectorAll<HTMLElement>('[data-faq-item-cat]');
+        buttons.forEach((btn) => {
+          btn.addEventListener(
+            'click',
+            () => {
+              const cat = btn.dataset.faqCat || 'all';
+              buttons.forEach((b) => {
+                const active = b === btn;
+                b.classList.toggle('is-active', active);
+                b.setAttribute('aria-selected', active ? 'true' : 'false');
+              });
+              items.forEach((el) => {
+                const match = cat === 'all' || el.dataset.faqItemCat === cat;
+                el.style.display = match ? '' : 'none';
+              });
+            },
+            { signal: ac.signal }
+          );
+        });
+      });
+    }
+
+    function cleanupFaqCats() {
+      while (abortControllers.length > 0) abortControllers.pop()?.abort();
+    }
+
+    document.addEventListener('astro:page-load', initFaqCats);
+    document.addEventListener('astro:before-swap', cleanupFaqCats);
+  </script>
+)}

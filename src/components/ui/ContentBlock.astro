@@ -1,0 +1,262 @@
+---
+import { env } from 'cloudflare:workers';
+import EmblaCarousel from './EmblaCarousel.astro';
+import FaqAccordion from './FaqAccordion.astro';
+import CardGrid from './CardGrid.astro';
+
+interface Props {
+  slug: string;
+  variant?: 'default' | 'compact' | 'dark';
+  columns?: 2 | 3 | 4;
+  autoplay?: boolean;
+  lightbox?: boolean;
+  class?: string;
+}
+
+interface CmsBlockRow {
+  id: string;
+  slug: string;
+  title: string;
+  block_type: 'slider' | 'testimonials' | 'faq' | 'grid';
+  is_active: number;
+}
+
+interface CmsBlockItemRow {
+  id: string;
+  block_id: string;
+  sort_order: number;
+  title: string;
+  subtitle: string;
+  body: string;
+  media_url: string;
+  cta_label: string;
+  cta_url: string;
+  is_active: number;
+}
+
+const {
+  slug,
+  variant = 'default',
+  columns = 3,
+  autoplay = false,
+  lightbox = false,
+  class: className = '',
+} = Astro.props;
+
+let block: CmsBlockRow | null = null;
+let items: CmsBlockItemRow[] = [];
+
+try {
+  const db = (env as any)?.DB;
+  if (db && slug) {
+    block = (await db
+      .prepare(
+        `SELECT id, slug, title, block_type, is_active
+         FROM cms_blocks
+         WHERE slug = ? AND is_active = 1
+         LIMIT 1`
+      )
+      .bind(slug)
+      .first()) as CmsBlockRow | null;
+
+    if (block) {
+      const res = await db
+        .prepare(
+          `SELECT id, block_id, sort_order, title, subtitle, body, media_url, cta_label, cta_url, is_active
+           FROM cms_block_items
+           WHERE block_id = ? AND is_active = 1
+           ORDER BY sort_order ASC, updated_at ASC`
+        )
+        .bind(block.id)
+        .all();
+      items = (res?.results || []) as CmsBlockItemRow[];
+    }
+  }
+} catch {
+  block = null;
+  items = [];
+}
+
+const shouldRender = Boolean(block && items.length > 0);
+---
+
+{shouldRender && block && (
+  <div class:list={['tf-cb', `tf-cb-${variant}`, className]} data-cms-block={block.slug}>
+    {block.block_type === 'slider' && (
+      <EmblaCarousel id={`cb-${block.slug}`} autoplay={autoplay} ariaLabel={block.title}>
+        {items.map((item) => (
+          <article class="tf-cb-slide">
+            {item.media_url && (
+              <div class="tf-cb-slide-media">
+                <img src={item.media_url} alt={item.title} loading="lazy" />
+              </div>
+            )}
+            <div class="tf-cb-slide-body">
+              {item.subtitle && <div class="tf-cb-eyebrow">{item.subtitle}</div>}
+              <h3 class="tf-cb-heading">{item.title}</h3>
+              {item.body && <p class="tf-cb-copy">{item.body}</p>}
+              {item.cta_url && (
+                <a href={item.cta_url} class="tf-cb-cta">
+                  {item.cta_label || 'Explore'} →
+                </a>
+              )}
+            </div>
+          </article>
+        ))}
+      </EmblaCarousel>
+    )}
+
+    {block.block_type === 'testimonials' && (
+      <EmblaCarousel id={`cb-${block.slug}`} autoplay={autoplay} ariaLabel={block.title}>
+        {items.map((item) => (
+          <blockquote class="tf-cb-quote">
+            {item.body && <p class="tf-cb-quote-text">“{item.body}”</p>}
+            <footer class="tf-cb-quote-foot">
+              {item.media_url && (
+                <img src={item.media_url} alt={item.title} class="tf-cb-avatar" loading="lazy" />
+              )}
+              <div>
+                <cite class="tf-cb-author">{item.title}</cite>
+                {item.subtitle && <div class="tf-cb-company">{item.subtitle}</div>}
+              </div>
+            </footer>
+          </blockquote>
+        ))}
+      </EmblaCarousel>
+    )}
+
+    {block.block_type === 'faq' && (
+      <FaqAccordion
+        groupName={`faq-${block.slug}`}
+        items={items.map((item) => ({
+          question: item.title,
+          answer: item.body,
+          category: item.subtitle || undefined,
+        }))}
+      />
+    )}
+
+    {block.block_type === 'grid' && (
+      <CardGrid
+        columns={columns}
+        lightbox={lightbox}
+        items={items.map((item) => ({
+          title: item.title,
+          subtitle: item.subtitle || undefined,
+          body: item.body || undefined,
+          media_url: item.media_url || undefined,
+          cta_label: item.cta_label || undefined,
+          cta_url: item.cta_url || undefined,
+        }))}
+      />
+    )}
+  </div>
+)}
+
+<style>
+  .tf-cb {
+    width: 100%;
+    line-height: 1.75;
+  }
+  .tf-cb-slide {
+    display: flex;
+    flex-direction: column;
+    border: 2px solid #0f172a;
+    background: #ffffff;
+    overflow: hidden;
+  }
+  .tf-cb-slide-media {
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    border-bottom: 2px solid #0f172a;
+    background: #f1f5f9;
+  }
+  .tf-cb-slide-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .tf-cb-slide-body {
+    padding: 1.25rem;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .tf-cb-eyebrow {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #1d4ed8;
+  }
+  .tf-cb-heading {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 800;
+    line-height: 1.3;
+    color: #0f172a;
+  }
+  .tf-cb-copy {
+    margin: 0;
+    font-size: 0.94rem;
+    line-height: 1.75;
+    color: #334155;
+    flex: 1;
+  }
+  .tf-cb-cta {
+    margin-top: 0.5rem;
+    align-self: flex-start;
+    padding: 0.45rem 0.85rem;
+    border: 2px solid #0f172a;
+    background: #fde047;
+    color: #0f172a;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    text-decoration: none;
+  }
+  .tf-cb-quote {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.35rem;
+    border: 2px solid #0f172a;
+    border-left: 5px solid #1d4ed8;
+    background: #ffffff;
+  }
+  .tf-cb-quote-text {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 500;
+    line-height: 1.75;
+    color: #0f172a;
+  }
+  .tf-cb-quote-foot {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .tf-cb-avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 999px;
+    object-fit: cover;
+    border: 2px solid #0f172a;
+    flex-shrink: 0;
+  }
+  .tf-cb-author {
+    display: block;
+    font-style: normal;
+    font-weight: 800;
+    font-size: 0.92rem;
+    color: #0f172a;
+  }
+  .tf-cb-company {
+    font-size: 0.78rem;
+    color: #475569;
+  }
+</style>

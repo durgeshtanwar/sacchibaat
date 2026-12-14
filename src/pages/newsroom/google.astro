@@ -29,12 +29,12 @@ const pageSpeedUrl = `https://pagespeed.web.dev/analysis?url=${encodeURIComponen
   <div style="display:grid; gap:18px; max-width:980px;">
     {oauthStatus === 'connected' && (
       <div class="cms-panel" style="border-left:4px solid #16a34a; background:#f0fdf4; color:#14532d; font-weight:600;">
-        Google Account सफलतापूर्वक जुड़ गया है। अब आप अपनी Properties चुनकर लाइव डेटा देख सकते हैं।
+        Google Account connected. Select your properties below to view live data.
       </div>
     )}
     {oauthStatus && oauthStatus !== 'connected' && (
       <div class="cms-panel" style="border-left:4px solid #dc2626; background:#fef2f2; color:#991b1b; font-weight:600;">
-        Google OAuth त्रुटि: {oauthStatus}
+        Google OAuth error: {oauthStatus}
       </div>
     )}
 
@@ -48,10 +48,10 @@ const pageSpeedUrl = `https://pagespeed.web.dev/analysis?url=${encodeURIComponen
           </span>
         </div>
         <p class="gkit-muted">
-          {config.gsc_verification_code ? 'Meta Verification Active' : 'Verification code बाकी है'}
+          {config.gsc_verification_code ? 'Meta Verification Active' : 'Verification code pending'}
         </p>
         <a href={gscInspectorUrl} target="_blank" rel="noopener noreferrer" class="gkit-link">
-          URL Inspection खोलें →
+          Open URL Inspection →
         </a>
       </div>
 
@@ -63,10 +63,10 @@ const pageSpeedUrl = `https://pagespeed.web.dev/analysis?url=${encodeURIComponen
           </span>
         </div>
         <p class="gkit-muted">
-          {config.ga4_measurement_id ? `ID: ${config.ga4_measurement_id}` : 'Measurement ID (G-...) दर्ज करें'}
+          {config.ga4_measurement_id ? `ID: ${config.ga4_measurement_id}` : 'Enter Measurement ID (G-...)'}
         </p>
         <a href={pageSpeedUrl} target="_blank" rel="noopener noreferrer" class="gkit-link">
-          PageSpeed Insights जांचें →
+          Check PageSpeed Insights →
         </a>
       </div>
 
@@ -78,10 +78,10 @@ const pageSpeedUrl = `https://pagespeed.web.dev/analysis?url=${encodeURIComponen
           </span>
         </div>
         <p class="gkit-muted">
-          {config.adsense_publisher_id ? config.adsense_publisher_id : 'Publisher ID (ca-pub-...) दर्ज करें'}
+          {config.adsense_publisher_id ? config.adsense_publisher_id : 'Enter Publisher ID (ca-pub-...)'}
         </p>
         <span class="gkit-muted" style="font-size:12px;">
-          {config.adsense_auto_ads ? 'Auto Ads स्क्रिप्ट लाइव साइट पर चालू है' : 'Auto Ads बंद है'}
+          {config.adsense_auto_ads ? 'Auto Ads script is active on live site' : 'Auto Ads is disabled'}
         </span>
       </div>
 
@@ -93,10 +93,10 @@ const pageSpeedUrl = `https://pagespeed.web.dev/analysis?url=${encodeURIComponen
           </span>
         </div>
         <p class="gkit-muted">
-          {adsTxtPreview ? 'Dynamic ads.txt सक्रिय है' : 'Publisher ID या कस्टम ads.txt जोड़ें'}
+          {adsTxtPreview ? 'Dynamic ads.txt is active' : 'Add Publisher ID or custom ads.txt'}
         </p>
         <a href="/ads.txt" target="_blank" rel="noopener noreferrer" class="gkit-link">
-          /ads.txt लाइव देखें →
+          View live /ads.txt →
         </a>
       </div>
     </section>

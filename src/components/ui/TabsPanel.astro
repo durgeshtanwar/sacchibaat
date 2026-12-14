@@ -1,0 +1,145 @@
+---
+export interface TabDefinition {
+  id: string;
+  label: string;
+  contentHtml?: string;
+}
+
+interface Props {
+  tabs: TabDefinition[];
+  ariaLabel?: string;
+  class?: string;
+}
+
+const {
+  tabs = [],
+  ariaLabel = 'Tabs',
+  class: className = '',
+} = Astro.props;
+
+const uid = `tabs-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<div class:list={['tf-tabs', className]} data-tabs-root id={uid}>
+  <div class="tf-tabs-list" role="tablist" aria-label={ariaLabel}>
+    {tabs.map((tab, idx) => (
+      <button
+        type="button"
+        role="tab"
+        id={`${uid}-tab-${tab.id}`}
+        aria-controls={`${uid}-panel-${tab.id}`}
+        aria-selected={idx === 0 ? 'true' : 'false'}
+        tabindex={idx === 0 ? 0 : -1}
+        class:list={['tf-tab-btn', idx === 0 && 'is-active']}
+        data-tab-target={tab.id}
+      >
+        {tab.label}
+      </button>
+    ))}
+  </div>
+
+  <div class="tf-tabs-panels">
+    {tabs.map((tab, idx) => (
+      <div
+        role="tabpanel"
+        id={`${uid}-panel-${tab.id}`}
+        aria-labelledby={`${uid}-tab-${tab.id}`}
+        hidden={idx !== 0}
+        class="tf-tab-panel"
+        data-tab-panel={tab.id}
+      >
+        {tab.contentHtml ? <div set:html={tab.contentHtml} /> : <slot />}
+      </div>
+    ))}
+  </div>
+</div>
+
+<style>
+  .tf-tabs {
+    width: 100%;
+  }
+  .tf-tabs-list {
+    display: flex;
+    flex-wrap: wrap;
+    border-bottom: 2px solid #0f172a;
+    gap: 0.25rem;
+  }
+  .tf-tab-btn {
+    border: 2px solid transparent;
+    border-bottom: 0;
+    background: transparent;
+    color: #475569;
+    padding: 0.65rem 1.1rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    margin-bottom: -2px;
+  }
+  .tf-tab-btn.is-active {
+    border-color: #0f172a;
+    background: #fde047;
+    color: #0f172a;
+  }
+  .tf-tab-panel {
+    padding: 1.25rem 0;
+    line-height: 1.75;
+    color: #0f172a;
+  }
+</style>
+
+<script>
+  const controllers: AbortController[] = [];
+
+  function initTabs() {
+    cleanupTabs();
+    document.querySelectorAll<HTMLElement>('[data-tabs-root]').forEach((root) => {
+      const ac = new AbortController();
+      controllers.push(ac);
+      const btns = Array.from(root.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+      const panels = Array.from(root.querySelectorAll<HTMLElement>('[role="tabpanel"]'));
+
+      const activate = (targetBtn: HTMLButtonElement) => {
+        const targetId = targetBtn.dataset.tabTarget;
+        btns.forEach((b) => {
+          const active = b === targetBtn;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-selected', active ? 'true' : 'false');
+          b.tabIndex = active ? 0 : -1;
+        });
+        panels.forEach((p) => {
+          p.hidden = p.dataset.tabPanel !== targetId;
+        });
+      };
+
+      btns.forEach((btn, idx) => {
+        btn.addEventListener('click', () => activate(btn), { signal: ac.signal });
+        btn.addEventListener(
+          'keydown',
+          (e) => {
+            if (e.key === 'ArrowRight') {
+              e.preventDefault();
+              const next = btns[(idx + 1) % btns.length];
+              next.focus();
+              activate(next);
+            } else if (e.key === 'ArrowLeft') {
+              e.preventDefault();
+              const prev = btns[(idx - 1 + btns.length) % btns.length];
+              prev.focus();
+              activate(prev);
+            }
+          },
+          { signal: ac.signal }
+        );
+      });
+    });
+  }
+
+  function cleanupTabs() {
+    while (controllers.length > 0) controllers.pop()?.abort();
+  }
+
+  document.addEventListener('astro:page-load', initTabs);
+  document.addEventListener('astro:before-swap', cleanupTabs);
+</script>

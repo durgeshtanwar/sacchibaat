@@ -1,0 +1,109 @@
+---
+export interface MarqueeLogo {
+  name: string;
+  src?: string;
+  href?: string;
+}
+
+interface Props {
+  logos: MarqueeLogo[];
+  durationSec?: number;
+  class?: string;
+}
+
+const {
+  logos = [],
+  durationSec = 28,
+  class: className = '',
+} = Astro.props;
+---
+
+<div
+  class:list={['tf-marquee', className]}
+  style={`--tf-marquee-dur:${durationSec}s;`}
+  aria-label="Client and partner logos"
+>
+  <div class="tf-marquee-track">
+    {[0, 1].map((dup) => (
+      <div class="tf-marquee-group" aria-hidden={dup === 1 ? 'true' : undefined}>
+        {logos.map((logo) =>
+          logo.href ? (
+            <a href={logo.href} class="tf-marquee-item" target="_blank" rel="noopener noreferrer">
+              {logo.src ? <img src={logo.src} alt={logo.name} loading="lazy" /> : <span>{logo.name}</span>}
+            </a>
+          ) : (
+            <span class="tf-marquee-item">
+              {logo.src ? <img src={logo.src} alt={logo.name} loading="lazy" /> : <span>{logo.name}</span>}
+            </span>
+          )
+        )}
+      </div>
+    ))}
+  </div>
+</div>
+
+<style>
+  .tf-marquee {
+    overflow: hidden;
+    width: 100%;
+    border-block: 2px solid #0f172a;
+    background: #ffffff;
+    padding-block: 0.9rem;
+  }
+  .tf-marquee-track {
+    display: flex;
+    width: max-content;
+    animation: tf-marquee-scroll var(--tf-marquee-dur, 28s) linear infinite;
+  }
+  .tf-marquee:hover .tf-marquee-track,
+  .tf-marquee:focus-within .tf-marquee-track {
+    animation-play-state: paused;
+  }
+  .tf-marquee-group {
+    display: flex;
+    align-items: center;
+    gap: 2.5rem;
+    padding-right: 2.5rem;
+  }
+  .tf-marquee-item {
+    display: inline-flex;
+    align-items: center;
+    font-weight: 800;
+    font-size: 0.9rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #0f172a;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .tf-marquee-item img {
+    height: 32px;
+    width: auto;
+    object-fit: contain;
+    display: block;
+  }
+  @keyframes tf-marquee-scroll {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-50%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tf-marquee-track {
+      animation: none;
+      width: 100%;
+      justify-content: center;
+    }
+    .tf-marquee-group {
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 1.25rem 2rem;
+      padding-inline: 1rem;
+    }
+    .tf-marquee-group[aria-hidden='true'] {
+      display: none;
+    }
+  }
+</style>
