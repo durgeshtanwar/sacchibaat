@@ -50,15 +50,15 @@ try {
         : NEWSROOM_CONFIG.desks.map((d) => ({ label: d.name, url: `/category/${d.slug}` }));
     const defaults = [{ label: 'Home', url: '/' }, ...deskItems];
     const baseTs = Date.now();
-    for (let i = 0; i < defaults.length; i++) {
-      await db
+    const seedStmts = defaults.map((d, i) =>
+      db
         .prepare(
           `INSERT INTO _emdash_menu_items (id, menu_id, parent_id, label, type, custom_url, sort_order, locale)
            VALUES (?, ?, NULL, ?, 'custom', ?, ?, 'en')`
         )
-        .bind(`mi-def-${baseTs}-${i}`, menuRow.id, defaults[i].label, defaults[i].url, i + 1)
-        .run();
-    }
+        .bind(`mi-def-${baseTs}-${i}`, menuRow.id, d.label, d.url, i + 1)
+    );
+    if (seedStmts.length > 0) await db.batch(seedStmts);
     res = await db
       .prepare(
         `SELECT id, label, custom_url AS url, sort_order AS position, parent_id
@@ -111,18 +111,18 @@ const categoryList =
             <input id="m-label" class="cms-input" type="text" required placeholder="e.g. Services" />
           </div>
           <div>
-            <label class="cms-label" for="m-url">लिंक (URL) *</label>
-            <input id="m-url" class="cms-input" type="text" required placeholder="जैसे: /category/bikaner" />
+            <label class="cms-label" for="m-url">URL *</label>
+            <input id="m-url" class="cms-input" type="text" required placeholder="e.g. /services or /about" />
           </div>
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
             <div>
-              <label class="cms-label" for="m-pos">क्रम (Order)</label>
+              <label class="cms-label" for="m-pos">Order</label>
               <input id="m-pos" class="cms-input" type="number" value={items.length + 1} />
             </div>
             <div>
-              <label class="cms-label" for="m-parent">पैरेंट आइटम (Sub-menu)</label>
+              <label class="cms-label" for="m-parent">Parent Item (Sub-menu)</label>
               <select id="m-parent" class="cms-input">
-                <option value="">— टॉप लेवल —</option>
+                <option value="">— Top Level —</option>
                 {topLevelItems.map((m) => (
                   <option value={m.id}>{m.label}</option>
                 ))}
@@ -130,8 +130,8 @@ const categoryList =
             </div>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button id="m-submit" type="submit" class="cms-btn cms-btn-primary">मेनू में जोड़ें</button>
-            <button id="m-cancel" type="button" class="cms-btn" style="display:none;">रद्द करें</button>
+            <button id="m-submit" type="submit" class="cms-btn cms-btn-primary">Add to Menu</button>
+            <button id="m-cancel" type="button" class="cms-btn" style="display:none;">Cancel</button>
           </div>
           <p id="m-error" style="display:none; color:#b91c1c; font-size:13px; margin:0;"></p>
         </form>
@@ -140,37 +140,40 @@ const categoryList =
 
     <section class="cms-panel">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
-        <h2 style="margin:0; font-size:18px;">हेडर नेविगेशन आइटम ({items.length})</h2>
-        <button type="button" id="reset-defaults-btn" class="cms-btn" style="font-size:12px;">डिफ़ॉल्ट मेनू रीसेट करें</button>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <h2 style="margin:0; font-size:18px;">Navigation Items (<span id="menu-count">{items.length}</span>)</h2>
+          <span id="m-status" class="menu-status" hidden></span>
+        </div>
+        <button type="button" id="reset-defaults-btn" class="cms-btn" style="font-size:12px;">Reset Defaults</button>
       </div>
-      <div style="display:grid; gap:10px;">
+      <div id="menu-list" style="display:grid; gap:10px;">
         {items.length === 0 ? (
-          <p style="color:var(--ink-muted); margin:0;">कोई मेनू आइटम नहीं है।</p>
+          <p style="color:var(--ink-muted); margin:0;">No menu items yet.</p>
         ) : (
           items.map((m, idx) => {
             const parent = m.parent_id ? itemById.get(m.parent_id) : null;
             return (
-              <div class:list={['item-row', { 'is-child': Boolean(parent) }]}>
+              <div class:list={['item-row', { 'is-child': Boolean(parent) }]} data-row-id={m.id}>
                 <div style="min-width:0;">
-                  <strong>{m.position}. {m.label}</strong>
+                  <strong><span class="item-pos">{idx + 1}</span>. {m.label}</strong>
                   {parent && <span class="parent-badge">↳ {parent.label}</span>}
                   <span class="slug-text">{m.url}</span>
                 </div>
                 <div class="item-actions">
-                  <button type="button" class="cms-btn move-menu" data-id={m.id} data-dir="up" disabled={idx === 0} title="ऊपर ले जाएं">↑</button>
-                  <button type="button" class="cms-btn move-menu" data-id={m.id} data-dir="down" disabled={idx === items.length - 1} title="नीचे ले जाएं">↓</button>
+                  <button type="button" class="cms-btn move-menu" data-id={m.id} data-dir="up" disabled={idx === 0} title="Move up">↑</button>
+                  <button type="button" class="cms-btn move-menu" data-id={m.id} data-dir="down" disabled={idx === items.length - 1} title="Move down">↓</button>
                   <button
                     type="button"
                     class="cms-btn edit-menu"
                     data-id={m.id}
                     data-label={m.label}
                     data-url={m.url}
-                    data-pos={m.position}
+                    data-pos={idx + 1}
                     data-parent={m.parent_id || ''}
                   >
-                    संपादित करें
+                    Edit
                   </button>
-                  <button type="button" class="cms-btn cms-btn-danger del-menu" data-id={m.id}>हटाएं</button>
+                  <button type="button" class="cms-btn cms-btn-danger del-menu" data-id={m.id}>Delete</button>
                 </div>
               </div>
             );
@@ -183,133 +186,271 @@ const categoryList =
 
 <script is:inline>
   (function () {
-    const form = document.getElementById('menu-form');
-    const idInput = document.getElementById('m-id');
-    const labelInput = document.getElementById('m-label');
-    const urlInput = document.getElementById('m-url');
-    const posInput = document.getElementById('m-pos');
-    const parentInput = document.getElementById('m-parent');
-    const heading = document.getElementById('form-heading');
-    const submitBtn = document.getElementById('m-submit');
-    const cancelBtn = document.getElementById('m-cancel');
-    const errEl = document.getElementById('m-error');
+    function initMenusPage() {
+      const form = document.getElementById('menu-form');
+      if (!form || form.dataset.bound === '1') return;
+      form.dataset.bound = '1';
 
-    function showError(msg) {
-      if (!errEl) return;
-      errEl.textContent = msg;
-      errEl.style.display = 'block';
-    }
+      const idInput = document.getElementById('m-id');
+      const labelInput = document.getElementById('m-label');
+      const urlInput = document.getElementById('m-url');
+      const posInput = document.getElementById('m-pos');
+      const parentInput = document.getElementById('m-parent');
+      const heading = document.getElementById('form-heading');
+      const submitBtn = document.getElementById('m-submit');
+      const cancelBtn = document.getElementById('m-cancel');
+      const errEl = document.getElementById('m-error');
+      const statusEl = document.getElementById('m-status');
+      const listEl = document.getElementById('menu-list');
+      const bulkBtn = document.getElementById('bulk-add-btn');
+      const resetBtn = document.getElementById('reset-defaults-btn');
 
-    function resetForm() {
-      idInput.value = '';
-      labelInput.value = '';
-      urlInput.value = '';
-      parentInput.value = '';
-      heading.textContent = 'Add / Edit Custom Link';
-      submitBtn.textContent = 'मेनू में जोड़ें';
-      cancelBtn.style.display = 'none';
-      if (errEl) errEl.style.display = 'none';
-    }
+      let statusTimer = null;
+      let moveInFlight = false;
 
-    document.getElementById('bulk-add-btn')?.addEventListener('click', async () => {
-      const checked = Array.from(document.querySelectorAll('.wp-menu-check:checked')).map((el) => ({
-        label: el.dataset.label,
-        url: el.dataset.url,
-      }));
-      if (checked.length === 0) return;
-      const res = await fetch('/api/newsroom/menus', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'bulk_add', items: checked }),
-      });
-      if ((await res.json()).ok) window.location.reload();
-    });
-
-    document.getElementById('reset-defaults-btn')?.addEventListener('click', async () => {
-      if (!confirm('क्या आप हेडर मेनू को डिफ़ॉल्ट श्रेणियों पर रीसेट करना चाहते हैं?')) return;
-      const res = await fetch('/api/newsroom/menus', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'reset_defaults' }),
-      });
-      if ((await res.json()).ok) window.location.reload();
-    });
-
-    document.querySelectorAll('.move-menu').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const res = await fetch('/api/newsroom/menus', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'move', id: btn.dataset.id, direction: btn.dataset.dir }),
-        });
-        if ((await res.json()).ok) window.location.reload();
-      });
-    });
-
-    document.querySelectorAll('.edit-menu').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        idInput.value = btn.dataset.id || '';
-        labelInput.value = btn.dataset.label || '';
-        urlInput.value = btn.dataset.url || '';
-        posInput.value = btn.dataset.pos || '1';
-        parentInput.value = btn.dataset.parent || '';
-        heading.textContent = 'मेनू आइटम संपादित करें';
-        submitBtn.textContent = 'अपडेट करें';
-        cancelBtn.style.display = 'inline-flex';
-        if (errEl) errEl.style.display = 'none';
-        labelInput.focus();
-      });
-    });
-
-    cancelBtn?.addEventListener('click', resetForm);
-
-    form?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (errEl) errEl.style.display = 'none';
-      const id = idInput.value.trim();
-      const method = id ? 'PATCH' : 'POST';
-      try {
-        const res = await fetch('/api/newsroom/menus', {
-          method,
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ...(id ? { id } : {}),
-            label: labelInput.value.trim(),
-            url: urlInput.value.trim(),
-            position: Number(posInput.value || 1),
-            parent_id: parentInput.value.trim() || null,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
-          showError(data.error || 'सेव करने में त्रुटि हुई');
-          return;
+      function setStatus(text, type) {
+        if (!statusEl) return;
+        if (statusTimer) clearTimeout(statusTimer);
+        statusEl.textContent = text;
+        statusEl.className = 'menu-status' + (type ? ' is-' + type : '');
+        statusEl.hidden = !text;
+        if (type === 'ok') {
+          statusTimer = setTimeout(() => { statusEl.hidden = true; }, 2200);
         }
-        window.location.reload();
-      } catch {
-        showError('नेटवर्क त्रुटि: मेनू सेव नहीं हो सका');
       }
-    });
 
-    document.querySelectorAll('.del-menu').forEach((btn) => {
-      btn.addEventListener('click', async () => {
+      function showError(msg) {
+        if (errEl) {
+          errEl.textContent = msg;
+          errEl.style.display = 'block';
+        }
+        setStatus(msg, 'err');
+      }
+
+      function syncRowNumbersAndArrows() {
+        if (!listEl) return;
+        const rows = Array.from(listEl.querySelectorAll('.item-row'));
+        rows.forEach((row, idx) => {
+          const posSpan = row.querySelector('.item-pos');
+          if (posSpan) posSpan.textContent = String(idx + 1);
+          const editBtn = row.querySelector('.edit-menu');
+          if (editBtn) editBtn.dataset.pos = String(idx + 1);
+          const upBtn = row.querySelector('.move-menu[data-dir="up"]');
+          const downBtn = row.querySelector('.move-menu[data-dir="down"]');
+          if (upBtn) upBtn.disabled = moveInFlight || idx === 0;
+          if (downBtn) downBtn.disabled = moveInFlight || idx === rows.length - 1;
+        });
+      }
+
+      function resetForm() {
+        idInput.value = '';
+        labelInput.value = '';
+        urlInput.value = '';
+        parentInput.value = '';
+        heading.textContent = 'Add / Edit Custom Link';
+        submitBtn.textContent = 'Add to Menu';
+        submitBtn.disabled = false;
+        cancelBtn.style.display = 'none';
+        if (errEl) errEl.style.display = 'none';
+      }
+
+      bulkBtn?.addEventListener('click', async () => {
+        const checked = Array.from(document.querySelectorAll('.wp-menu-check:checked')).map((el) => ({
+          label: el.dataset.label,
+          url: el.dataset.url,
+        }));
+        if (checked.length === 0) return;
+        const prevText = bulkBtn.textContent;
+        bulkBtn.disabled = true;
+        bulkBtn.textContent = 'Adding…';
+        setStatus('Adding selected items…', 'busy');
         try {
           const res = await fetch('/api/newsroom/menus', {
-            method: 'DELETE',
+            method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: btn.dataset.id }),
+            body: JSON.stringify({ action: 'bulk_add', items: checked }),
           });
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           if (!res.ok || !data.ok) {
-            showError(data.error || 'हटाने में त्रुटि हुई');
+            showError(data.error || 'Could not add selected items');
+            bulkBtn.disabled = false;
+            bulkBtn.textContent = prevText;
             return;
           }
           window.location.reload();
         } catch {
-          showError('नेटवर्क त्रुटि: आइटम नहीं हटाया जा सका');
+          showError('Network error while adding items');
+          bulkBtn.disabled = false;
+          bulkBtn.textContent = prevText;
         }
       });
-    });
+
+      resetBtn?.addEventListener('click', async () => {
+        if (!confirm('Reset the header menu back to default items?')) return;
+        const prevText = resetBtn.textContent;
+        resetBtn.disabled = true;
+        resetBtn.textContent = 'Resetting…';
+        setStatus('Resetting menu…', 'busy');
+        try {
+          const res = await fetch('/api/newsroom/menus', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'reset_defaults' }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            showError(data.error || 'Failed to reset menu');
+            resetBtn.disabled = false;
+            resetBtn.textContent = prevText;
+            return;
+          }
+          window.location.reload();
+        } catch {
+          showError('Network error while resetting menu');
+          resetBtn.disabled = false;
+          resetBtn.textContent = prevText;
+        }
+      });
+
+      listEl?.addEventListener('click', async (e) => {
+        const target = e.target instanceof Element ? e.target : null;
+        if (!target) return;
+
+        const moveBtn = target.closest('.move-menu');
+        if (moveBtn && !moveBtn.disabled && !moveInFlight) {
+          const id = moveBtn.dataset.id;
+          const dir = moveBtn.dataset.dir;
+          const row = moveBtn.closest('.item-row');
+          if (!id || !row) return;
+          const sibling = dir === 'up' ? row.previousElementSibling : row.nextElementSibling;
+          if (!sibling || !sibling.classList.contains('item-row')) return;
+
+          // Optimistic instant swap in the DOM
+          moveInFlight = true;
+          if (dir === 'up') {
+            listEl.insertBefore(row, sibling);
+          } else {
+            listEl.insertBefore(sibling, row);
+          }
+          syncRowNumbersAndArrows();
+          setStatus('Saving order…', 'busy');
+
+          try {
+            const res = await fetch('/api/newsroom/menus', {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'move', id, direction: dir }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.ok) {
+              // Revert DOM order on failure
+              if (dir === 'up') {
+                listEl.insertBefore(sibling, row);
+              } else {
+                listEl.insertBefore(row, sibling);
+              }
+              showError(data.error || 'Failed to reorder item');
+              return;
+            }
+            setStatus('Order saved', 'ok');
+          } catch {
+            if (dir === 'up') {
+              listEl.insertBefore(sibling, row);
+            } else {
+              listEl.insertBefore(row, sibling);
+            }
+            showError('Network error while reordering');
+          } finally {
+            moveInFlight = false;
+            syncRowNumbersAndArrows();
+          }
+          return;
+        }
+
+        const editBtn = target.closest('.edit-menu');
+        if (editBtn) {
+          idInput.value = editBtn.dataset.id || '';
+          labelInput.value = editBtn.dataset.label || '';
+          urlInput.value = editBtn.dataset.url || '';
+          posInput.value = editBtn.dataset.pos || '1';
+          parentInput.value = editBtn.dataset.parent || '';
+          heading.textContent = 'Edit Menu Item';
+          submitBtn.textContent = 'Update Item';
+          cancelBtn.style.display = 'inline-flex';
+          if (errEl) errEl.style.display = 'none';
+          labelInput.focus();
+          return;
+        }
+
+        const delBtn = target.closest('.del-menu');
+        if (delBtn && !delBtn.disabled) {
+          const prevText = delBtn.textContent;
+          delBtn.disabled = true;
+          delBtn.textContent = '…';
+          setStatus('Deleting item…', 'busy');
+          try {
+            const res = await fetch('/api/newsroom/menus', {
+              method: 'DELETE',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: delBtn.dataset.id }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.ok) {
+              showError(data.error || 'Failed to delete item');
+              delBtn.disabled = false;
+              delBtn.textContent = prevText;
+              return;
+            }
+            window.location.reload();
+          } catch {
+            showError('Network error while deleting item');
+            delBtn.disabled = false;
+            delBtn.textContent = prevText;
+          }
+        }
+      });
+
+      cancelBtn?.addEventListener('click', resetForm);
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (errEl) errEl.style.display = 'none';
+        const id = idInput.value.trim();
+        const method = id ? 'PATCH' : 'POST';
+        const prevText = submitBtn.textContent;
+        submitBtn.disabled = true;
+        submitBtn.textContent = id ? 'Updating…' : 'Adding…';
+        setStatus(id ? 'Updating item…' : 'Adding item…', 'busy');
+        try {
+          const res = await fetch('/api/newsroom/menus', {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ...(id ? { id } : {}),
+              label: labelInput.value.trim(),
+              url: urlInput.value.trim(),
+              position: Number(posInput.value || 1),
+              parent_id: parentInput.value.trim() || null,
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            showError(data.error || 'Failed to save menu item');
+            submitBtn.disabled = false;
+            submitBtn.textContent = prevText;
+            return;
+          }
+          window.location.reload();
+        } catch {
+          showError('Network error: could not save menu item');
+          submitBtn.disabled = false;
+          submitBtn.textContent = prevText;
+        }
+      });
+    }
+
+    initMenusPage();
+    document.addEventListener('astro:page-load', initMenusPage);
   })();
 </script>
 
@@ -317,10 +458,14 @@ const categoryList =
   .cms-grid-2 { display: grid; grid-template-columns: 1fr 1.4fr; gap: 20px; align-items: start; }
   .cat-checklist { display: grid; gap: 6px; max-height: 220px; overflow-y: auto; border: 1px solid var(--border-hairline); padding: 8px 10px; border-radius: 3px; }
   .cat-check-item { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
-  .item-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--border-hairline); border-radius: 3px; }
+  .item-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--border-hairline); border-radius: 3px; background: #fff; }
   .item-row.is-child { margin-left: 20px; background: var(--surface-muted, #f9fafb); }
   .item-actions { display: flex; gap: 6px; flex-wrap: wrap; }
   .slug-text { font-size: 12px; color: var(--ink-muted); margin-left: 8px; }
   .parent-badge { font-size: 11px; color: var(--ink-muted); background: #f3f4f6; padding: 2px 6px; border-radius: 3px; margin-left: 6px; }
+  .menu-status { font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: #f1f5f9; color: #334155; }
+  .menu-status.is-ok { background: #dcfce7; color: #166534; }
+  .menu-status.is-err { background: #fee2e2; color: #991b1b; }
+  .menu-status.is-busy { background: #fef9c3; color: #854d0e; }
   @media (max-width: 900px) { .cms-grid-2 { grid-template-columns: 1fr; } }
 </style>

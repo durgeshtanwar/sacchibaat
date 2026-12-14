@@ -29,18 +29,17 @@ async function seedDefaultMenuItems(db: any, menuId: string) {
       ? cats.map((c) => ({ label: c.label, url: `/category/${c.slug}` }))
       : NEWSROOM_CONFIG.desks.map((d) => ({ label: d.name, url: `/category/${d.slug}` }));
 
-  const defaults = [{ label: 'होम', url: '/' }, ...deskItems];
+  const defaults = [{ label: 'Home', url: '/' }, ...deskItems];
   const baseTs = Date.now();
-  for (let i = 0; i < defaults.length; i++) {
-    const id = `mi-def-${baseTs}-${i}`;
-    await db
+  const stmts = defaults.map((d, i) =>
+    db
       .prepare(
         `INSERT INTO _emdash_menu_items (id, menu_id, parent_id, label, type, custom_url, sort_order, locale)
          VALUES (?, ?, NULL, ?, 'custom', ?, ?, 'en')`
       )
-      .bind(id, menuId, defaults[i].label, defaults[i].url, i + 1)
-      .run();
-  }
+      .bind(`mi-def-${baseTs}-${i}`, menuId, d.label, d.url, i + 1)
+  );
+  if (stmts.length > 0) await db.batch(stmts);
 }
 
 export const GET: APIRoute = async ({ request }) => {
@@ -93,20 +92,23 @@ export const POST: APIRoute = async ({ request }) => {
         .bind(menuId)
         .first();
       let pos = Number(countRow?.max_pos ?? 0);
+      const stmts: any[] = [];
       for (const item of body.items) {
         const label = String(item?.label || '').trim();
         const url = String(item?.url || '').trim();
         if (!label || !url) continue;
         pos += 1;
         const id = `mi-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-        await db
-          .prepare(
-            `INSERT INTO _emdash_menu_items (id, menu_id, parent_id, label, type, custom_url, sort_order, locale)
-             VALUES (?, ?, NULL, ?, 'custom', ?, ?, 'en')`
-          )
-          .bind(id, menuId, label, url, pos)
-          .run();
+        stmts.push(
+          db
+            .prepare(
+              `INSERT INTO _emdash_menu_items (id, menu_id, parent_id, label, type, custom_url, sort_order, locale)
+               VALUES (?, ?, NULL, ?, 'custom', ?, ?, 'en')`
+            )
+            .bind(id, menuId, label, url, pos)
+        );
       }
+      if (stmts.length > 0) await db.batch(stmts);
       return jsonResponse({ ok: true });
     }
 
@@ -164,17 +166,15 @@ export const PATCH: APIRoute = async ({ request }) => {
       if (idx === -1 || swapIdx < 0 || swapIdx >= list.length) {
         return jsonResponse({ ok: true });
       }
-      // Normalize sequential sort_order and swap
+      // Normalize sequential sort_order and swap in a single D1 batch
       const moved = list[idx];
       list[idx] = list[swapIdx];
       list[swapIdx] = moved;
-      for (let i = 0; i < list.length; i++) {
-        await db
-          .prepare(`UPDATE _emdash_menu_items SET sort_order = ? WHERE id = ?`)
-          .bind(i + 1, list[i].id)
-          .run();
-      }
-      return jsonResponse({ ok: true });
+      const stmts = list.map((item, i) =>
+        db.prepare(`UPDATE _emdash_menu_items SET sort_order = ? WHERE id = ?`).bind(i + 1, item.id)
+      );
+      if (stmts.length > 0) await db.batch(stmts);
+      return jsonResponse({ ok: true, order: list.map((item, i) => ({ id: item.id, position: i + 1 })) });
     }
 
     const id = String(body.id || '').trim();
