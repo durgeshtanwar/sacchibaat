@@ -146,6 +146,15 @@ const selectedDeskIds = new Set(
           <button type="button" class="tb-btn" data-cmd="redo" title="Redo">↷</button>
         </div>
 
+        <div id="inline-img-toolbar" class="inline-img-toolbar hidden" role="toolbar" aria-label="Selected image actions">
+          <span class="inline-img-label">Selected Image:</span>
+          <button type="button" id="inline-img-align-left" class="inline-img-btn" title="Align Left">Left</button>
+          <button type="button" id="inline-img-align-center" class="inline-img-btn" title="Center">Center</button>
+          <button type="button" id="inline-img-align-full" class="inline-img-btn" title="Full Width">Full</button>
+          <button type="button" id="inline-img-edit" class="inline-img-btn inline-img-btn-edit" title="Crop & Edit Copy">✂️ Crop / Edit</button>
+          <button type="button" id="inline-img-remove" class="inline-img-btn inline-img-btn-danger" title="Remove Image from News">🗑️ Remove Image</button>
+        </div>
+
         <div
           id="visual-editor"
           class="visual-canvas"
@@ -470,6 +479,7 @@ const selectedDeskIds = new Set(
 
     function switchMode(nextMode) {
       if (nextMode === editorMode) return;
+      clearInlineImageSelection();
       if (nextMode === 'html') {
         htmlEl.value = visualEl.innerHTML.trim();
         visualEl.style.display = 'none';
@@ -588,6 +598,113 @@ const selectedDeskIds = new Set(
     htmlEl?.addEventListener('input', updateStats);
     updateStats();
 
+    // Inline article image selection, alignment, crop/edit, and removal
+    const inlineImgToolbar = document.getElementById('inline-img-toolbar');
+    let selectedInlineImg = null;
+
+    function clearInlineImageSelection() {
+      if (selectedInlineImg) {
+        selectedInlineImg.classList.remove('is-selected-img');
+        selectedInlineImg = null;
+      }
+      inlineImgToolbar?.classList.add('hidden');
+    }
+
+    function selectInlineImage(img) {
+      if (selectedInlineImg && selectedInlineImg !== img) {
+        selectedInlineImg.classList.remove('is-selected-img');
+      }
+      selectedInlineImg = img;
+      selectedInlineImg.classList.add('is-selected-img');
+      inlineImgToolbar?.classList.remove('hidden');
+    }
+
+    visualEl?.addEventListener('click', (e) => {
+      const target = e.target;
+      if (target && target.tagName === 'IMG') {
+        selectInlineImage(target);
+      } else {
+        clearInlineImageSelection();
+      }
+    });
+
+    visualEl?.addEventListener('keydown', (e) => {
+      if (!selectedInlineImg) return;
+      if (e.key === 'Escape') {
+        clearInlineImageSelection();
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        document.getElementById('inline-img-remove')?.click();
+      }
+    });
+
+    document.getElementById('inline-img-align-left')?.addEventListener('click', () => {
+      if (!selectedInlineImg) return;
+      selectedInlineImg.style.float = 'left';
+      selectedInlineImg.style.display = 'inline-block';
+      selectedInlineImg.style.margin = '6px 16px 10px 0';
+      selectedInlineImg.style.width = '';
+    });
+
+    document.getElementById('inline-img-align-center')?.addEventListener('click', () => {
+      if (!selectedInlineImg) return;
+      selectedInlineImg.style.float = '';
+      selectedInlineImg.style.display = 'block';
+      selectedInlineImg.style.margin = '12px auto';
+      selectedInlineImg.style.width = '';
+    });
+
+    document.getElementById('inline-img-align-full')?.addEventListener('click', () => {
+      if (!selectedInlineImg) return;
+      selectedInlineImg.style.float = '';
+      selectedInlineImg.style.display = 'block';
+      selectedInlineImg.style.margin = '12px 0';
+      selectedInlineImg.style.width = '100%';
+    });
+
+    document.getElementById('inline-img-edit')?.addEventListener('click', () => {
+      if (!selectedInlineImg || !window.openImageEditor) return;
+      const targetImg = selectedInlineImg;
+      const currentSrc = targetImg.getAttribute('src') || '';
+      if (!currentSrc) return;
+      window.openImageEditor({
+        mode: 'edit-copy',
+        src: currentSrc,
+        filename: targetImg.getAttribute('alt') || 'article-image',
+        defaultPreset: 'free',
+        onApply: async (editedFile) => {
+          saveMsg.textContent = 'लेख का चित्र R2 में सहेजा जा रहा है...';
+          const fd = new FormData();
+          fd.append('file', editedFile);
+          fd.append('alt', targetImg.getAttribute('alt') || titleInput.value || editedFile.name);
+          const res = await fetch('/api/newsroom/upload', { method: 'POST', body: fd });
+          const data = await res.json();
+          if (!res.ok || !data?.ok || !data?.media) {
+            throw new Error(data?.error || 'Upload failed.');
+          }
+          targetImg.setAttribute('src', data.media.src);
+          saveMsg.textContent = 'चित्र अपडेट हो गया! बदलाव सहेजें पर क्लिक करें।';
+        },
+      });
+    });
+
+    document.getElementById('inline-img-remove')?.addEventListener('click', () => {
+      if (!selectedInlineImg) return;
+      const parent = selectedInlineImg.parentElement;
+      selectedInlineImg.remove();
+      if (parent && parent !== visualEl) {
+        const tag = parent.tagName;
+        const hasMedia = parent.querySelector('img, video, iframe');
+        const hasText = (parent.textContent || '').trim().length > 0;
+        if ((tag === 'FIGURE' || tag === 'P' || tag === 'DIV') && !hasMedia && !hasText) {
+          parent.remove();
+        }
+      }
+      clearInlineImageSelection();
+      updateStats();
+      saveMsg.textContent = 'लेख से चित्र हटाया गया। बदलाव सहेजें पर क्लिक करें।';
+    });
+
     // Featured image picker & upload
     document.getElementById('open-article-media-picker')?.addEventListener('click', () => {
       window.openMediaPicker((media) => {
@@ -682,6 +799,7 @@ const selectedDeskIds = new Set(
 
     form?.addEventListener('submit', async (e) => {
       e.preventDefault();
+      clearInlineImageSelection();
       const finalContent = (editorMode === 'visual' ? visualEl.innerHTML : htmlEl.value).trim();
       const plainCheck = (editorMode === 'visual' ? visualEl.innerText : htmlEl.value.replace(/<[^>]+>/g, '')).trim();
       if (!plainCheck && !/<img\b/i.test(finalContent)) {
@@ -858,7 +976,17 @@ const selectedDeskIds = new Set(
   .visual-canvas h3 { font-size: 18px; font-weight: 700; margin: 14px 0 6px; }
   .visual-canvas blockquote { margin: 12px 0; padding: 8px 14px; border-left: 4px solid #b91c1c; background: #fafafa; color: #3c434a; font-style: italic; }
   .visual-canvas ul, .visual-canvas ol { margin: 10px 0; padding-left: 24px; }
-  .visual-canvas img { max-width: 100%; height: auto; border-radius: 4px; margin: 8px 0; }
+  .visual-canvas img { max-width: 100%; height: auto; border-radius: 4px; margin: 8px 0; cursor: pointer; transition: outline 0.12s ease; }
+  .visual-canvas img.is-selected-img { outline: 3px solid #b91c1c; outline-offset: 2px; }
+  .inline-img-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; background: #fff7ed; border-bottom: 1px solid #fed7aa; }
+  .inline-img-toolbar.hidden { display: none; }
+  .inline-img-label { font-size: 12px; font-weight: 700; color: #9a3412; margin-right: 4px; }
+  .inline-img-btn { border: 1px solid #d6d3d1; background: #fff; color: #1c1917; padding: 4px 10px; font-size: 12px; font-weight: 600; border-radius: 4px; cursor: pointer; }
+  .inline-img-btn:hover { background: #f5f5f4; }
+  .inline-img-btn-edit { border-color: #0f172a; background: #0f172a; color: #fff; }
+  .inline-img-btn-edit:hover { background: #1e293b; }
+  .inline-img-btn-danger { border-color: #dc2626; background: #dc2626; color: #fff; margin-left: auto; }
+  .inline-img-btn-danger:hover { background: #b91c1c; }
   .visual-canvas a { color: #2271b1; text-decoration: underline; }
   .visual-canvas code { background: #f0f0f1; padding: 2px 5px; border-radius: 3px; font-family: monospace; font-size: 13px; }
   .html-canvas { width: 100%; min-height: 360px; border: 0; padding: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.5; resize: vertical; outline: none; background: #1d2327; color: #f0f0f1; }
