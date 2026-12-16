@@ -1,5 +1,6 @@
 import { defineMiddleware } from 'astro:middleware';
 import { getBetterAuth } from './lib/betterAuth';
+import { requireNewsroomAuth } from './lib/newsroomAuth';
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname, origin } = context.url;
@@ -37,9 +38,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   if (pathname.startsWith('/_emdash/admin') || pathname.startsWith('/newsroom')) {
     try {
-      const auth = getBetterAuth(origin);
-      const session = await auth.api.getSession({ headers: context.request.headers });
-      if (!session?.user?.email) {
+      const auth = await requireNewsroomAuth(context.request);
+      if (!auth?.email) {
         const nextUrl = encodeURIComponent(pathname + context.url.search);
         return context.redirect(`/sign-in?next=${nextUrl}`);
       }

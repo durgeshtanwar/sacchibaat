@@ -25,8 +25,10 @@ interface Props {
 }
 
 const { title, activeNav } = Astro.props;
-const settings = await getNewsroomSettings();
-const auth = await requireNewsroomAuth(Astro.request);
+const [settings, auth] = await Promise.all([
+  getNewsroomSettings(),
+  requireNewsroomAuth(Astro.request),
+]);
 const role = auth?.role ?? 'admin';
 const t = getCmsI18n();
 
@@ -174,6 +176,22 @@ const navLinks = allNavLinks.filter((item) => item.roles.includes(role) && isMod
           document.documentElement.setAttribute('data-cms-theme', next);
           try { localStorage.setItem('tectracms_theme', next); } catch {}
           syncThemeIcon();
+        });
+
+        // Hover/focus prefetch on sidebar links for instant navigation feel
+        const prefetched = new Set();
+        function prefetchUrl(href) {
+          if (!href || prefetched.has(href) || !href.startsWith('/newsroom')) return;
+          prefetched.add(href);
+          const link = document.createElement('link');
+          link.rel = 'prefetch';
+          link.href = href;
+          document.head.appendChild(link);
+        }
+        document.querySelectorAll('.cms-nav-link').forEach((a) => {
+          const href = a.getAttribute('href');
+          a.addEventListener('pointerenter', () => prefetchUrl(href), { passive: true });
+          a.addEventListener('focus', () => prefetchUrl(href), { passive: true });
         });
       })();
     </script>

@@ -50,7 +50,17 @@ const DEFAULT_SETTINGS: NewsroomSettings = {
   article_template: 'classic-right',
 };
 
+const SETTINGS_CACHE_TTL_MS = 60_000;
+let cachedSettings: { value: NewsroomSettings; expiresAt: number } | null = null;
+
+export function invalidateNewsroomSettingsCache() {
+  cachedSettings = null;
+}
+
 export async function getNewsroomSettings(): Promise<NewsroomSettings> {
+  if (cachedSettings && Date.now() < cachedSettings.expiresAt) {
+    return cachedSettings.value;
+  }
   const e = env as any;
   if (!e?.DB) return DEFAULT_SETTINGS;
   try {
@@ -81,7 +91,7 @@ export async function getNewsroomSettings(): Promise<NewsroomSettings> {
       }
     }
     if (!row) return DEFAULT_SETTINGS;
-    return {
+    const result: NewsroomSettings = {
       site_name: String(row.site_name || DEFAULT_SETTINGS.site_name),
       tagline: String(row.tagline || DEFAULT_SETTINGS.tagline),
       edition_label: String(row.edition_label || DEFAULT_SETTINGS.edition_label),
@@ -103,6 +113,8 @@ export async function getNewsroomSettings(): Promise<NewsroomSettings> {
         ? String(row.article_template)
         : 'classic-right') as 'classic-right' | 'left-sidebar' | 'hero-top-right',
     };
+    cachedSettings = { value: result, expiresAt: Date.now() + SETTINGS_CACHE_TTL_MS };
+    return result;
   } catch {
     return DEFAULT_SETTINGS;
   }

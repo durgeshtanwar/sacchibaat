@@ -47,7 +47,13 @@ export function getBetterAuth(baseURL?: string) {
         bylineId: { type: 'string', fieldName: 'byline_id', required: false },
       },
     },
-    session: { modelName: 'ba_session' },
+    session: {
+      modelName: 'ba_session',
+      cookieCache: {
+        enabled: true,
+        maxAge: 300, // 5 min signed cookie cache — eliminates repeated D1 session lookups
+      },
+    },
     account: { modelName: 'ba_account' },
     verification: { modelName: 'ba_verification' },
     emailAndPassword: {

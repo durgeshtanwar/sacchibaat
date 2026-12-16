@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { requireNewsroomRole, jsonResponse } from '../../../lib/newsroomAuth';
 import { ensureTrafficSchema } from '../../../lib/trafficAnalytics';
+import { invalidateNewsroomSettingsCache } from '../../../lib/newsroomSettings';
 
 export const POST: APIRoute = async ({ request }) => {
   const { errorResponse } = await requireNewsroomRole(request, ['admin']);
@@ -87,5 +88,6 @@ export const POST: APIRoute = async ({ request }) => {
     )
     .run();
 
+  invalidateNewsroomSettingsCache();
   return jsonResponse({ ok: true });
 };
