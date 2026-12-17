@@ -10,7 +10,8 @@ interface Props {
 }
 
 const { editPostId, editPageId } = Astro.props;
-const auth = await requireNewsroomAuth(Astro.request);
+const cookieHeader = Astro.request.headers.get('cookie') || '';
+const auth = cookieHeader.includes('better-auth') ? await requireNewsroomAuth(Astro.request) : null;
 const user = auth?.user;
 const isAdmin = auth?.role === 'admin';
 const isEditorOrAdmin = auth?.role === 'admin' || auth?.role === 'editor';
