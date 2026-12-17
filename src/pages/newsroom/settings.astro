@@ -3,18 +3,21 @@ import NewsroomLayout from '../../layouts/NewsroomLayout.astro';
 import { requireNewsroomAuth } from '../../lib/newsroomAuth';
 import { getNewsroomSettings, getNewsroomPage } from '../../lib/newsroomSettings';
 import { getCmsI18n } from '../../lib/cmsI18n';
+import { CMS_CONFIG } from '../../config/cms.config';
 
 const auth = await requireNewsroomAuth(Astro.request, ['admin']);
 if (!auth) return Astro.redirect('/sign-in?next=%2Fnewsroom%2Fsettings');
 if (auth.forbidden) return Astro.redirect('/newsroom');
 
 const t = getCmsI18n();
+const isNewsroom = CMS_CONFIG.vertical === 'newsroom';
+const isEn = CMS_CONFIG.locale === 'en';
 
 const [settings, aboutPage, contactPage, privacyPage] = await Promise.all([
   getNewsroomSettings(),
-  getNewsroomPage('about'),
-  getNewsroomPage('contact'),
-  getNewsroomPage('privacy-policy'),
+  isNewsroom ? getNewsroomPage('about') : Promise.resolve(null),
+  isNewsroom ? getNewsroomPage('contact') : Promise.resolve(null),
+  isNewsroom ? getNewsroomPage('privacy-policy') : Promise.resolve(null),
 ]);
 ---
 
@@ -38,17 +41,21 @@ const [settings, aboutPage, contactPage, privacyPage] = await Promise.all([
         <label class="cms-label" for="location_label">{t.settingsPage.locationLabel}</label>
         <input id="location_label" class="cms-input" value={settings.location_label} />
       </div>
-      <div>
-        <label class="cms-label" for="breaking_label">Breaking Badge Text</label>
-        <input id="breaking_label" class="cms-input" value={settings.breaking_label} />
-      </div>
-      <div>
-        <label class="cms-label" for="breaking_enabled">Breaking Badge Status</label>
-        <select id="breaking_enabled" class="cms-select">
-          <option value="1" selected={settings.breaking_enabled === 1}>Active</option>
-          <option value="0" selected={settings.breaking_enabled === 0}>Hidden</option>
-        </select>
-      </div>
+      {isNewsroom && (
+        <>
+          <div>
+            <label class="cms-label" for="breaking_label">Breaking Badge Text</label>
+            <input id="breaking_label" class="cms-input" value={settings.breaking_label} />
+          </div>
+          <div>
+            <label class="cms-label" for="breaking_enabled">Breaking Badge Status</label>
+            <select id="breaking_enabled" class="cms-select">
+              <option value="1" selected={settings.breaking_enabled === 1}>Active</option>
+              <option value="0" selected={settings.breaking_enabled === 0}>Hidden</option>
+            </select>
+          </div>
+        </>
+      )}
       <div>
         <label class="cms-label" for="contact_email">{t.settingsPage.contactEmailLabel}</label>
         <input id="contact_email" class="cms-input" type="email" value={settings.contact_email} />
@@ -72,112 +79,125 @@ const [settings, aboutPage, contactPage, privacyPage] = await Promise.all([
       <input id="copyright_text" class="cms-input" value={settings.copyright_text} />
     </div>
 
-    <div style="border-top:1px solid var(--border-hairline); padding-top:14px; display:grid; gap:12px;">
-      <h3 style="margin:0; font-size:15px;">Visitor Counter & Media Kit (/advertise)</h3>
-      <div class="grid-2">
-        <div>
-          <label class="cms-label" for="show_public_visitor_counter">Footer Visitor Counter Badge</label>
-          <select id="show_public_visitor_counter" class="cms-select">
-            <option value="0" selected={settings.show_public_visitor_counter === 0}>Hidden</option>
-            <option value="1" selected={settings.show_public_visitor_counter === 1}>Visible when threshold met</option>
-          </select>
-        </div>
-        <div>
-          <label class="cms-label" for="show_article_view_counts">Show Article View Counts</label>
-          <select id="show_article_view_counts" class="cms-select">
-            <option value="0" selected={settings.show_article_view_counts === 0}>Hidden</option>
-            <option value="1" selected={settings.show_article_view_counts === 1}>Visible</option>
-          </select>
-        </div>
-        <div>
-          <label class="cms-label" for="public_min_views_threshold">Minimum Public Views Threshold</label>
-          <input id="public_min_views_threshold" class="cms-input" type="number" min="0" value={settings.public_min_views_threshold} />
-        </div>
-        <div>
-          <label class="cms-label" for="historical_views_offset">Historical Views Offset</label>
-          <input id="historical_views_offset" class="cms-input" type="number" min="0" value={settings.historical_views_offset} />
-        </div>
-        <div>
-          <label class="cms-label" for="ad_booking_whatsapp">विज्ञापन बुकिंग WhatsApp नंबर (e.g. 9198XXXXXXXX)</label>
-          <input id="ad_booking_whatsapp" class="cms-input" value={settings.ad_booking_whatsapp} placeholder="919829000000" />
-        </div>
-        <div>
-          <label class="cms-label" for="whatsapp_button_url">WhatsApp Floating Button Link (URL)</label>
-          <input id="whatsapp_button_url" class="cms-input" type="url" value={settings.whatsapp_button_url} placeholder="https://wa.me/919829000000 or https://whatsapp.com/channel/..." />
-        </div>
-        <div>
-          <label class="cms-label" for="article_template">खबर पृष्ठ लेआउट (Article Page Template)</label>
-          <select id="article_template" class="cms-select">
-            <option value="classic-right" selected={settings.article_template === 'classic-right'}>
-              Classic Broadsheet (Right Sidebar)
-            </option>
-            <option value="left-sidebar" selected={settings.article_template === 'left-sidebar'}>
-              Editorial Left-Rail (Left Sidebar)
-            </option>
-            <option value="hero-top-right" selected={settings.article_template === 'hero-top-right'}>
-              Magazine Top-Hero (Banner Top + Right Sidebar)
-            </option>
-          </select>
+    {isNewsroom ? (
+      <div style="border-top:1px solid var(--border-hairline); padding-top:14px; display:grid; gap:12px;">
+        <h3 style="margin:0; font-size:15px;">Visitor Counter &amp; Media Kit (/advertise)</h3>
+        <div class="grid-2">
+          <div>
+            <label class="cms-label" for="show_public_visitor_counter">Footer Visitor Counter Badge</label>
+            <select id="show_public_visitor_counter" class="cms-select">
+              <option value="0" selected={settings.show_public_visitor_counter === 0}>Hidden</option>
+              <option value="1" selected={settings.show_public_visitor_counter === 1}>Visible when threshold met</option>
+            </select>
+          </div>
+          <div>
+            <label class="cms-label" for="show_article_view_counts">Show Article View Counts</label>
+            <select id="show_article_view_counts" class="cms-select">
+              <option value="0" selected={settings.show_article_view_counts === 0}>Hidden</option>
+              <option value="1" selected={settings.show_article_view_counts === 1}>Visible</option>
+            </select>
+          </div>
+          <div>
+            <label class="cms-label" for="public_min_views_threshold">Minimum Public Views Threshold</label>
+            <input id="public_min_views_threshold" class="cms-input" type="number" min="0" value={settings.public_min_views_threshold} />
+          </div>
+          <div>
+            <label class="cms-label" for="historical_views_offset">Historical Views Offset</label>
+            <input id="historical_views_offset" class="cms-input" type="number" min="0" value={settings.historical_views_offset} />
+          </div>
+          <div>
+            <label class="cms-label" for="ad_booking_whatsapp">विज्ञापन बुकिंग WhatsApp नंबर (e.g. 9198XXXXXXXX)</label>
+            <input id="ad_booking_whatsapp" class="cms-input" value={settings.ad_booking_whatsapp} placeholder="919829000000" />
+          </div>
+          <div>
+            <label class="cms-label" for="whatsapp_button_url">WhatsApp Floating Button Link (URL)</label>
+            <input id="whatsapp_button_url" class="cms-input" type="url" value={settings.whatsapp_button_url} placeholder="https://wa.me/919829000000 or https://whatsapp.com/channel/..." />
+          </div>
+          <div>
+            <label class="cms-label" for="article_template">खबर पृष्ठ लेआउट (Article Page Template)</label>
+            <select id="article_template" class="cms-select">
+              <option value="classic-right" selected={settings.article_template === 'classic-right'}>
+                Classic Broadsheet (Right Sidebar)
+              </option>
+              <option value="left-sidebar" selected={settings.article_template === 'left-sidebar'}>
+                Editorial Left-Rail (Left Sidebar)
+              </option>
+              <option value="hero-top-right" selected={settings.article_template === 'hero-top-right'}>
+                Magazine Top-Hero (Banner Top + Right Sidebar)
+              </option>
+            </select>
+          </div>
         </div>
       </div>
-    </div>
+    ) : (
+      <div style="border-top:1px solid var(--border-hairline); padding-top:14px; display:grid; gap:12px;">
+        <h3 style="margin:0; font-size:15px;">Integrations &amp; Messaging</h3>
+        <div>
+          <label class="cms-label" for="whatsapp_button_url">WhatsApp Link (URL)</label>
+          <input id="whatsapp_button_url" class="cms-input" type="url" value={settings.whatsapp_button_url} placeholder="https://wa.me/919829000000" />
+        </div>
+      </div>
+    )}
 
     <div style="display:flex; align-items:center; gap:12px;">
-      <button type="submit" class="cms-btn cms-btn-primary">सेटिंग्स सहेजें</button>
+      <button type="submit" class="cms-btn cms-btn-primary">{isEn ? 'Save Settings' : 'सेटिंग्स सहेजें'}</button>
       <span id="settings-msg" style="font-weight:700; color:var(--brand-emerald, var(--accent-crimson, #14532d));"></span>
     </div>
   </form>
 
-  <section class="cms-panel" style="display:grid; gap:18px; max-width:860px;">
-    <h2 style="margin:0; font-size:18px;">स्थिर पृष्ठ संपादन (About / Contact / Privacy)</h2>
-    {[
-      { slug: 'about', title: aboutPage?.title || 'हमारे बारे में', body: aboutPage?.body || '' },
-      { slug: 'contact', title: contactPage?.title || 'संपर्क करें', body: contactPage?.body || '' },
-      { slug: 'privacy-policy', title: privacyPage?.title || 'गोपनीयता नीति', body: privacyPage?.body || '' },
-    ].map((p) => (
-      <form class="page-edit-form" data-slug={p.slug} style="display:grid; gap:10px; padding-top:12px; border-top:1px solid var(--border-hairline);">
-        <label class="cms-label">पृष्ठ: /{p.slug}</label>
-        <input class="cms-input page-title" value={p.title} required />
-        <textarea class="cms-textarea page-body" rows="3" required>{p.body}</textarea>
-        <div>
-          <button type="submit" class="cms-btn">पृष्ठ सहेजें</button>
-          <span class="page-msg" style="margin-left:10px; font-weight:700; color:var(--brand-emerald, var(--accent-crimson, #14532d));"></span>
-        </div>
-      </form>
-    ))}
-  </section>
+  {isNewsroom && (
+    <section class="cms-panel" style="display:grid; gap:18px; max-width:860px;">
+      <h2 style="margin:0; font-size:18px;">स्थिर पृष्ठ संपादन (About / Contact / Privacy)</h2>
+      {[
+        { slug: 'about', title: aboutPage?.title || 'हमारे बारे में', body: aboutPage?.body || '' },
+        { slug: 'contact', title: contactPage?.title || 'संपर्क करें', body: contactPage?.body || '' },
+        { slug: 'privacy-policy', title: privacyPage?.title || 'गोपनीयता नीति', body: privacyPage?.body || '' },
+      ].map((p) => (
+        <form class="page-edit-form" data-slug={p.slug} style="display:grid; gap:10px; padding-top:12px; border-top:1px solid var(--border-hairline);">
+          <label class="cms-label">पृष्ठ: /{p.slug}</label>
+          <input class="cms-input page-title" value={p.title} required />
+          <textarea class="cms-textarea page-body" rows="3" required>{p.body}</textarea>
+          <div>
+            <button type="submit" class="cms-btn">पृष्ठ सहेजें</button>
+            <span class="page-msg" style="margin-left:10px; font-weight:700; color:var(--brand-emerald, var(--accent-crimson, #14532d));"></span>
+          </div>
+        </form>
+      ))}
+    </section>
+  )}
 </NewsroomLayout>
 
 <script is:inline>
   document.getElementById('settings-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const msg = document.getElementById('settings-msg');
-    msg.textContent = 'सहेजा जा रहा है...';
+    msg.textContent = 'Saving...';
+    const val = (id, fallback = '') => document.getElementById(id)?.value ?? fallback;
     const res = await fetch('/api/newsroom/settings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        site_name: document.getElementById('site_name').value,
-        tagline: document.getElementById('tagline').value,
-        edition_label: document.getElementById('edition_label').value,
-        location_label: document.getElementById('location_label').value,
-        breaking_label: document.getElementById('breaking_label').value,
-        breaking_enabled: document.getElementById('breaking_enabled').value === '1',
-        contact_email: document.getElementById('contact_email').value,
-        contact_phone: document.getElementById('contact_phone').value,
-        office_address: document.getElementById('office_address').value,
-        footer_about: document.getElementById('footer_about').value,
-        copyright_text: document.getElementById('copyright_text').value,
-        show_public_visitor_counter: document.getElementById('show_public_visitor_counter').value === '1',
-        show_article_view_counts: document.getElementById('show_article_view_counts').value === '1',
-        public_min_views_threshold: Number(document.getElementById('public_min_views_threshold').value || 10000),
-        historical_views_offset: Number(document.getElementById('historical_views_offset').value || 0),
-        ad_booking_whatsapp: document.getElementById('ad_booking_whatsapp').value,
-        whatsapp_button_url: document.getElementById('whatsapp_button_url').value,
-        article_template: document.getElementById('article_template').value,
+        site_name: val('site_name'),
+        tagline: val('tagline'),
+        edition_label: val('edition_label'),
+        location_label: val('location_label'),
+        breaking_label: val('breaking_label', ''),
+        breaking_enabled: val('breaking_enabled', '0') === '1',
+        contact_email: val('contact_email'),
+        contact_phone: val('contact_phone'),
+        office_address: val('office_address'),
+        footer_about: val('footer_about'),
+        copyright_text: val('copyright_text'),
+        show_public_visitor_counter: val('show_public_visitor_counter', '0') === '1',
+        show_article_view_counts: val('show_article_view_counts', '0') === '1',
+        public_min_views_threshold: Number(val('public_min_views_threshold', '10000') || 10000),
+        historical_views_offset: Number(val('historical_views_offset', '0') || 0),
+        ad_booking_whatsapp: val('ad_booking_whatsapp', ''),
+        whatsapp_button_url: val('whatsapp_button_url', ''),
+        article_template: val('article_template', 'classic-right'),
       }),
     });
-    msg.textContent = (await res.json()).ok ? 'सेटिंग्स सहेजी गईं!' : 'त्रुटि हुई।';
+    msg.textContent = (await res.json()).ok ? 'Settings saved!' : 'Error saving settings.';
   });
 
   document.querySelectorAll('.page-edit-form').forEach((form) => {

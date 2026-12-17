@@ -27,6 +27,10 @@ try {
   blocks = bRes?.results || [];
   forms = fRes?.results || [];
 } catch {}
+const editIdParam = Astro.url.searchParams.get('edit') || '';
+const initialEditPage = editIdParam
+  ? pages.find((p) => String(p.id) === editIdParam || String(p.slug) === editIdParam) || null
+  : null;
 ---
 
 <NewsroomLayout title={t.adminTitles.pages} activeNav="pages">
@@ -96,34 +100,55 @@ try {
         {pages.length === 0 ? (
           <p style="color:var(--cms-ink-muted); margin:0;">No pages created yet.</p>
         ) : (
-          pages.map((p) => (
-            <div style="border:1px solid var(--cms-border); border-radius:10px; padding:12px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
-              <div>
-                <strong>{p.title}</strong>
-                <div style="font-size:12px; color:var(--cms-ink-muted);">
-                  <code>/{p.slug}</code> • <span class={`cms-badge ${p.status === 'published' ? 'is-pub' : 'is-draft'}`}>{p.status}</span>
+          pages.map((p) => {
+            const liveHref = p.slug === 'home' ? '/' : `/${p.slug}`;
+            const isPub = p.status === 'published';
+            return (
+              <div style="border:1px solid var(--cms-border); border-radius:10px; padding:12px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                <div>
+                  <strong>{p.title}</strong>
+                  <div style="font-size:12px; color:var(--cms-ink-muted); display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:2px;">
+                    {isPub ? (
+                      <a href={liveHref} target="_blank" rel="noopener noreferrer" style="color:#1d4ed8;text-decoration:underline;">
+                        <code>{liveHref}</code>
+                      </a>
+                    ) : (
+                      <code>{liveHref}</code>
+                    )}
+                    <span>•</span>
+                    <span class={`cms-badge ${isPub ? 'is-pub' : 'is-draft'}`}>{p.status}</span>
+                  </div>
+                </div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  {isPub && (
+                    <a
+                      href={liveHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="cms-btn"
+                      style="text-decoration:none; color:#1d4ed8; border-color:#bfdbfe; background:#eff6ff;"
+                    >View ↗</a>
+                  )}
+                  <button
+                    type="button"
+                    class="cms-btn pg-edit-btn"
+                    data-page={JSON.stringify(p)}
+                  >Edit</button>
+                  <button
+                    type="button"
+                    class="cms-btn cms-btn-danger pg-del-btn"
+                    data-id={p.id}
+                  >Delete</button>
                 </div>
               </div>
-              <div style="display:flex; gap:6px;">
-                <button
-                  type="button"
-                  class="cms-btn pg-edit-btn"
-                  data-page={JSON.stringify(p)}
-                >Edit</button>
-                <button
-                  type="button"
-                  class="cms-btn cms-btn-danger pg-del-btn"
-                  data-id={p.id}
-                >Delete</button>
-              </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </section>
   </div>
 
-  <script is:inline define:vars={{ blocks, forms }}>
+  <script is:inline define:vars={{ blocks, forms, initialEditPage }}>
     const secKind = document.getElementById('pg-sec-kind');
     const secSlug = document.getElementById('pg-sec-slug');
     const secList = document.getElementById('pg-sections-list');
@@ -198,22 +223,27 @@ try {
       renderAttached();
     });
 
+    function loadPageIntoForm(p) {
+      document.getElementById('pg-id').value = p.id || '';
+      document.getElementById('pg-title').value = p.title || '';
+      document.getElementById('pg-slug').value = p.slug || '';
+      document.getElementById('pg-seo-title').value = p.seo_title || '';
+      document.getElementById('pg-seo-desc').value = p.seo_description || '';
+      document.getElementById('pg-body').value = p.body_html || '';
+      document.getElementById('pg-status').value = p.status || 'published';
+      try {
+        const parsed = JSON.parse(p.sections_json || '[]');
+        attachedSections = Array.isArray(parsed) ? parsed : [];
+      } catch {
+        attachedSections = [];
+      }
+      renderAttached();
+    }
+
     document.querySelectorAll('.pg-edit-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const p = JSON.parse(btn.getAttribute('data-page') || '{}');
-        document.getElementById('pg-id').value = p.id || '';
-        document.getElementById('pg-title').value = p.title || '';
-        document.getElementById('pg-slug').value = p.slug || '';
-        document.getElementById('pg-seo-title').value = p.seo_title || '';
-        document.getElementById('pg-seo-desc').value = p.seo_description || '';
-        document.getElementById('pg-body').value = p.body_html || '';
-        document.getElementById('pg-status').value = p.status || 'published';
-        try {
-          attachedSections = JSON.parse(p.sections_json || '[]');
-        } catch {
-          attachedSections = [];
-        }
-        renderAttached();
+        loadPageIntoForm(p);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       });
     });
@@ -256,5 +286,8 @@ try {
         msg.textContent = data.error || 'Error saving page';
       }
     });
+    if (initialEditPage && initialEditPage.id) {
+      loadPageIntoForm(initialEditPage);
+    }
   </script>
 </NewsroomLayout>

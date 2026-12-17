@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { getMenu } from 'emdash';
 import dryRunSeed from '../data/dry-run-seed.json';
+import { autoEmbedYouTubeLinks } from './videoEmbed';
 
 export interface NavLink {
   label: string;
@@ -363,7 +364,7 @@ function mapD1RowToArticle(row: any, index: number, tags: { name: string; slug: 
     title: String(row.title ?? ''),
     slug: String(row.slug ?? ''),
     dek: String(row.excerpt ?? ''),
-    body_html: bodyHtml,
+    body_html: autoEmbedYouTubeLinks(bodyHtml),
     published_at: pub,
     updated_at: String(row.updated_at ?? pub),
     year,

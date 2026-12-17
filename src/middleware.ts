@@ -1,12 +1,13 @@
 import { defineMiddleware } from 'astro:middleware';
 import { getBetterAuth } from './lib/betterAuth';
 import { requireNewsroomAuth } from './lib/newsroomAuth';
+import { ADMIN_BASE_PATH } from './lib/adminBase';
 
 export const onRequest = defineMiddleware(async (context, next) => {
-  const { pathname, origin } = context.url;
+  const { pathname, origin, search } = context.url;
 
   if (pathname === '/admin' || pathname === '/admin/') {
-    return context.redirect('/newsroom', 302);
+    return context.redirect(ADMIN_BASE_PATH, 302);
   }
 
   if (pathname === '/_emdash/api/auth/logout') {
@@ -36,16 +37,23 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return response;
   }
 
-  if (pathname.startsWith('/_emdash/admin') || pathname.startsWith('/newsroom')) {
+  const isDashboardAlias = pathname === '/dashboard' || pathname.startsWith('/dashboard/');
+
+  if (pathname.startsWith('/_emdash/admin') || pathname.startsWith('/newsroom') || isDashboardAlias) {
     try {
       const auth = await requireNewsroomAuth(context.request);
       if (!auth?.email) {
-        const nextUrl = encodeURIComponent(pathname + context.url.search);
+        const nextUrl = encodeURIComponent(pathname + search);
         return context.redirect(`/sign-in?next=${nextUrl}`);
       }
     } catch {
       return context.redirect(`/sign-in?next=${encodeURIComponent(pathname)}`);
     }
+  }
+
+  if (isDashboardAlias) {
+    const subPath = pathname.slice('/dashboard'.length);
+    return context.rewrite(`/newsroom${subPath}${search}`);
   }
 
   const response = await next();

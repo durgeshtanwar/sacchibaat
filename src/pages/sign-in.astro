@@ -4,11 +4,12 @@ import { getBetterAuth } from '../lib/betterAuth';
 import { getNewsroomSettings } from '../lib/newsroomSettings';
 import { CMS_CONFIG } from '../config/cms.config';
 import { getCmsI18n } from '../lib/cmsI18n';
+import { ADMIN_BASE_PATH } from '../lib/adminBase';
 import '../styles/tokens.css';
 
 const t = getCmsI18n();
 
-const nextPath = Astro.url.searchParams.get('next') || '/newsroom';
+const nextPath = Astro.url.searchParams.get('next') || ADMIN_BASE_PATH;
 
 let hasAnyUser = true;
 try {

@@ -83,7 +83,7 @@ export const POST: APIRoute = async ({ request }) => {
     if (body.action === 'move_item') {
       const blockId = String(body.block_id || '').trim();
       const itemId = String(body.id || '').trim();
-      const dir = body.direction === 'up' ? -1 : 1;
+      const dir = body.dir === -1 || Number(body.dir) < 0 || body.direction === 'up' ? -1 : 1;
       if (!blockId || !itemId) return jsonResponse({ error: 'block_id and id required' }, 400);
 
       const res = await db

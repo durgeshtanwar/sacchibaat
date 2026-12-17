@@ -11,9 +11,11 @@ if (!auth) return Astro.redirect('/sign-in?next=%2Fnewsroom%2Fmenus');
 if (auth.forbidden) return Astro.redirect('/newsroom');
 
 const t = getCmsI18n();
+const isNewsroom = CMS_CONFIG.vertical === 'newsroom';
 
 let items: any[] = [];
 let categories: any[] = [];
+let cmsPages: any[] = [];
 try {
   const db = (env as any).DB;
   let menuRow = await db.prepare(`SELECT id FROM _emdash_menus WHERE name = 'primary' LIMIT 1`).first();
@@ -26,10 +28,18 @@ try {
     menuRow = { id: 'menu-primary' };
   }
 
-  const catRes = await db
-    .prepare(`SELECT slug, label FROM taxonomies WHERE name = 'category' ORDER BY sort_order ASC, label ASC`)
-    .all();
-  categories = catRes.results || [];
+  if (isNewsroom) {
+    const catRes = await db
+      .prepare(`SELECT slug, label FROM taxonomies WHERE name = 'category' ORDER BY sort_order ASC, label ASC`)
+      .all();
+    categories = catRes.results || [];
+  } else {
+    const pageRes = await db
+      .prepare(`SELECT slug, title FROM cms_pages WHERE status = 'published' AND slug != 'home' ORDER BY title ASC`)
+      .all()
+      .catch(() => null);
+    cmsPages = pageRes?.results || [];
+  }
 
   let res = await db
     .prepare(
@@ -44,10 +54,18 @@ try {
 
   // Auto-seed current active header menus if _emdash_menu_items is empty so user can edit them immediately
   if (items.length === 0) {
-    const deskItems =
-      categories.length > 0
-        ? categories.map((c: any) => ({ label: c.label, url: `/category/${c.slug}` }))
-        : NEWSROOM_CONFIG.desks.map((d) => ({ label: d.name, url: `/category/${d.slug}` }));
+    const isNewsroom = CMS_CONFIG.vertical === 'newsroom';
+    const deskItems = isNewsroom
+      ? (categories.length > 0
+          ? categories.map((c: any) => ({ label: c.label, url: `/category/${c.slug}` }))
+          : NEWSROOM_CONFIG.desks.map((d) => ({ label: d.name, url: `/category/${d.slug}` })))
+      : [
+          { label: 'About', url: '/about' },
+          { label: 'Services', url: '/services' },
+          { label: 'Projects', url: '/projects' },
+          { label: 'Insights', url: '/insights' },
+          { label: 'Contact', url: '/contact' },
+        ];
     const defaults = [{ label: 'Home', url: '/' }, ...deskItems];
     const baseTs = Date.now();
     const seedStmts = defaults.map((d, i) =>
@@ -74,28 +92,49 @@ try {
 
 const topLevelItems = items.filter((m) => !m.parent_id);
 const itemById = new Map(items.map((m) => [m.id, m]));
-const categoryList =
-  categories.length > 0
-    ? categories
-    : NEWSROOM_CONFIG.desks.map((d) => ({ slug: d.slug, label: d.name }));
+const categoryList = isNewsroom
+  ? (categories.length > 0
+      ? categories
+      : NEWSROOM_CONFIG.desks.map((d) => ({ slug: d.slug, label: d.name })))
+  : [];
+const pageChecklist = !isNewsroom
+  ? [
+      ...(cmsPages.length > 0
+        ? cmsPages.map((p: any) => ({ label: String(p.title || p.slug), url: `/${p.slug}` }))
+        : [
+            { label: 'About', url: '/about' },
+            { label: 'Services', url: '/services' },
+            { label: 'Projects', url: '/projects' },
+            { label: 'Contact', url: '/contact' },
+          ]),
+      { label: CMS_CONFIG.labels.posts || 'Insights', url: '/insights' },
+    ]
+  : [];
 ---
 
 <NewsroomLayout title={t.adminTitles.menus} activeNav="menus">
   <div class="cms-grid-2">
     <div style="display:grid; gap:16px;">
       <section class="cms-panel">
-        <h2 style="margin:0 0 10px; font-size:16px;">Add Categories & Pages</h2>
+        <h2 style="margin:0 0 10px; font-size:16px;">{isNewsroom ? 'Add Categories & Pages' : 'Add Pages to Menu'}</h2>
         <div class="cat-checklist">
           <label class="cat-check-item">
             <input type="checkbox" class="wp-menu-check" data-label="Home" data-url="/" />
             <span>Home (/)</span>
           </label>
-          {categoryList.map((c: any) => (
-            <label class="cat-check-item">
-              <input type="checkbox" class="wp-menu-check" data-label={c.label} data-url={`/category/${c.slug}`} />
-              <span>{c.label} (/category/{c.slug})</span>
-            </label>
-          ))}
+          {isNewsroom
+            ? categoryList.map((c: any) => (
+                <label class="cat-check-item">
+                  <input type="checkbox" class="wp-menu-check" data-label={c.label} data-url={`/category/${c.slug}`} />
+                  <span>{c.label} (/category/{c.slug})</span>
+                </label>
+              ))
+            : pageChecklist.map((p) => (
+                <label class="cat-check-item">
+                  <input type="checkbox" class="wp-menu-check" data-label={p.label} data-url={p.url} />
+                  <span>{p.label} ({p.url})</span>
+                </label>
+              ))}
         </div>
         <button type="button" id="bulk-add-btn" class="cms-btn" style="margin-top:10px; width:100%; justify-content:center;">
           Add Selected to Menu

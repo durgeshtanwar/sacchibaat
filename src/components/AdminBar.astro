@@ -2,6 +2,7 @@
 import { requireNewsroomAuth } from '../lib/newsroomAuth';
 import { getCmsPageBySlug } from '../lib/headlessCms';
 import { CMS_CONFIG } from '../config/cms.config';
+import { ADMIN_BASE_PATH } from '../lib/adminBase';
 
 interface Props {
   editPostId?: string;
@@ -18,7 +19,7 @@ const isHindi = CMS_CONFIG.locale === 'hi';
 let resolvedEditPageId = editPageId || '';
 if (user && isEditorOrAdmin && !editPostId && !resolvedEditPageId) {
   const path = Astro.url.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
-  if (!path.startsWith('newsroom') && !path.startsWith('api/')) {
+  if (!path.startsWith('newsroom') && !path.startsWith('dashboard') && !path.startsWith('api/')) {
     const candidateSlug = path || 'home';
     const matchedPage = await getCmsPageBySlug(candidateSlug, true);
     if (matchedPage?.id) {
@@ -38,24 +39,24 @@ const logoutLabel = isHindi ? 'लॉगआउट' : 'Sign Out';
   <div class="wp-admin-bar" role="region" aria-label="TectraCMS Admin Bar">
     <div class="wp-admin-bar__inner">
       <div class="wp-admin-bar__left">
-        <a href="/newsroom" class="wp-ab-link wp-ab-brand">TectraCMS</a>
-        <a href="/newsroom/articles/new" class="wp-ab-link">{newLabel}</a>
+        <a href={ADMIN_BASE_PATH} class="wp-ab-link wp-ab-brand">TectraCMS</a>
+        <a href={`${ADMIN_BASE_PATH}/articles/new`} class="wp-ab-link">{newLabel}</a>
         {editPostId && (
-          <a href={`/newsroom/articles/${editPostId}`} class="wp-ab-link wp-ab-edit">
+          <a href={`${ADMIN_BASE_PATH}/articles/${editPostId}`} class="wp-ab-link wp-ab-edit">
             {editPostLabel}
           </a>
         )}
         {!editPostId && resolvedEditPageId && isEditorOrAdmin && (
-          <a href={`/newsroom/pages/${resolvedEditPageId}`} class="wp-ab-link wp-ab-edit">
+          <a href={`${ADMIN_BASE_PATH}/pages?edit=${encodeURIComponent(resolvedEditPageId)}`} class="wp-ab-link wp-ab-edit">
             {editPageLabel}
           </a>
         )}
         {!editPostId && !resolvedEditPageId && isEditorOrAdmin && (
-          <a href="/newsroom/pages" class="wp-ab-link wp-ab-hide-sm">
+          <a href={`${ADMIN_BASE_PATH}/pages`} class="wp-ab-link wp-ab-hide-sm">
             {pagesLabel}
           </a>
         )}
-        {isAdmin && <a href="/newsroom/google" class="wp-ab-link wp-ab-hide-sm">Google Kit</a>}
+        {isAdmin && <a href={`${ADMIN_BASE_PATH}/google`} class="wp-ab-link wp-ab-hide-sm">Google Kit</a>}
       </div>
       <div class="wp-admin-bar__right">
         <span class="wp-ab-user wp-ab-hide-sm">{auth?.email}</span>

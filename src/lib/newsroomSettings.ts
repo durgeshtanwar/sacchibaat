@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { NEWSROOM_CONFIG } from '../../newsroom.config';
+import { CMS_CONFIG } from '../config/cms.config';
 
 export interface NewsroomSettings {
   site_name: string;
@@ -30,17 +31,17 @@ export interface NewsroomPage {
 }
 
 const DEFAULT_SETTINGS: NewsroomSettings = {
-  site_name: NEWSROOM_CONFIG.siteName,
+  site_name: CMS_CONFIG.siteName || NEWSROOM_CONFIG.siteName,
   tagline: NEWSROOM_CONFIG.tagline,
   edition_label: NEWSROOM_CONFIG.editionLabel,
   location_label: NEWSROOM_CONFIG.locationLabel,
-  breaking_enabled: 1,
-  breaking_label: 'ब्रेकिंग न्यूज़',
-  contact_email: 'contact@nidarindia.com',
+  breaking_enabled: CMS_CONFIG.vertical === 'newsroom' ? 1 : 0,
+  breaking_label: CMS_CONFIG.vertical === 'newsroom' ? 'ब्रेकिंग न्यूज़' : '',
+  contact_email: '',
   contact_phone: '',
-  office_address: 'बीकानेर, राजस्थान',
-  footer_about: 'बीकानेर और राजस्थान की निष्पक्ष, तेज़ और विश्वसनीय पत्रकारिता।',
-  copyright_text: '© 2026 Nidar India (nidarindia.com)',
+  office_address: '',
+  footer_about: '',
+  copyright_text: `© ${new Date().getFullYear()} ${CMS_CONFIG.siteName || NEWSROOM_CONFIG.siteName}`,
   show_public_visitor_counter: 0,
   show_article_view_counts: 0,
   public_min_views_threshold: 10000,

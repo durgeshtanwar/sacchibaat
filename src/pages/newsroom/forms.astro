@@ -4,37 +4,55 @@ import { env } from 'cloudflare:workers';
 import { isModuleEnabled } from '../../config/cms.config';
 import { requireNewsroomAuth } from '../../lib/newsroomAuth';
 import { getCmsI18n } from '../../lib/cmsI18n';
-import { safeJsonParse } from '../../lib/headlessCms';
+import { ADMIN_BASE_PATH } from '../../lib/adminBase';
 
 if (!isModuleEnabled('forms')) return new Response(null, { status: 404 });
 
 const auth = await requireNewsroomAuth(Astro.request, ['admin', 'editor']);
-if (!auth) return Astro.redirect('/sign-in?next=%2Fnewsroom%2Fforms');
-if (auth.forbidden) return Astro.redirect('/newsroom');
+if (!auth) return Astro.redirect(`/sign-in?next=${encodeURIComponent(`${ADMIN_BASE_PATH}/forms`)}`);
+if (auth.forbidden) return Astro.redirect(ADMIN_BASE_PATH);
 
 const t = getCmsI18n();
 const db = (env as any).DB;
 let forms: any[] = [];
-let submissions: any[] = [];
+let submissionsCount = 0;
 
 try {
   const [fRes, sRes] = await Promise.all([
     db.prepare(`SELECT id, slug, title, fields_json, submit_label, success_message, webhook_url, is_active, updated_at FROM cms_forms ORDER BY updated_at DESC`).all(),
-    db.prepare(`SELECT s.id, s.form_id, f.title AS form_title, f.slug AS form_slug, s.payload_json, s.source_url, s.status, s.created_at FROM cms_form_submissions s LEFT JOIN cms_forms f ON f.id = s.form_id ORDER BY s.created_at DESC LIMIT 100`).all(),
+    db.prepare(`SELECT COUNT(*) AS cnt FROM cms_form_submissions`).first(),
   ]);
   forms = fRes?.results || [];
-  submissions = sRes?.results || [];
+  submissionsCount = Number(sRes?.cnt || 0);
 } catch {}
 ---
 
 <NewsroomLayout title={t.adminTitles.forms} activeNav="forms">
-  <div class="cms-grid-2">
-    <section class="cms-panel">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-        <h2 style="margin:0; font-size:18px;">Visual Form Builder</h2>
-        <button type="button" id="frm-reset" class="cms-btn">+ New Form</button>
+  <div class="fb-layout">
+    <!-- LEFT: Interactive Form Builder -->
+    <section class="cms-panel fb-builder-panel">
+      <div class="fb-head">
+        <div>
+          <h2 style="margin:0; font-size:18px;">Visual Form Builder</h2>
+          <p style="margin:2px 0 0; font-size:12px; color:var(--cms-ink-muted);">
+            Build fields below, preview live on the right, then attach in Pages or paste <code>[form slug="..."]</code>.
+          </p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <a href={`${ADMIN_BASE_PATH}/inbox`} class="cms-btn">📥 Inbox ({submissionsCount}) →</a>
+          <button type="button" id="frm-reset" class="cms-btn">+ New Form</button>
+        </div>
       </div>
-      <form id="form-builder" style="display:grid; gap:10px;">
+
+      <!-- 1-Click Starter Templates -->
+      <div class="fb-templates">
+        <span class="fb-mini-label">Templates:</span>
+        <button type="button" class="fb-chip" data-tpl="contact">Callback / Contact</button>
+        <button type="button" class="fb-chip" data-tpl="quote">Quote Inquiry</button>
+        <button type="button" class="fb-chip" data-tpl="newsletter">Newsletter</button>
+      </div>
+
+      <form id="form-builder" style="display:grid; gap:12px;">
         <input type="hidden" id="frm-id" />
         <div class="grid-2">
           <div>
@@ -43,9 +61,10 @@ try {
           </div>
           <div>
             <label class="cms-label" for="frm-slug">Slug *</label>
-            <input id="frm-slug" class="cms-input" required placeholder="e.g. contact-us" />
+            <input id="frm-slug" class="cms-input" required placeholder="e.g. book-consultation" />
           </div>
         </div>
+
         <div class="grid-2">
           <div>
             <label class="cms-label" for="frm-submit-label">Submit Button Label</label>
@@ -56,171 +75,337 @@ try {
             <input id="frm-webhook" class="cms-input" type="url" placeholder="https://..." />
           </div>
         </div>
+
         <div>
           <label class="cms-label" for="frm-success">Success Message</label>
           <input id="frm-success" class="cms-input" value="Thank you! Your submission has been received." />
         </div>
-        <label style="display:flex; align-items:center; gap:8px; font-size:14px;">
+
+        <label style="display:flex; align-items:center; gap:8px; font-size:13px;">
           <input type="checkbox" id="frm-honeypot" checked />
           <span>Enable Honeypot Anti-Spam Field</span>
         </label>
 
-        <div style="border-top:1px solid var(--cms-border); padding-top:10px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-            <strong style="font-size:14px;">Fields</strong>
-            <button type="button" id="frm-add-field" class="cms-btn">+ Add Field</button>
+        <!-- 1-Click Field Palette -->
+        <div style="border-top:1px solid var(--cms-border); padding-top:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <strong style="font-size:14px;">Fields (<span id="fb-field-count">0</span>)</strong>
+            <div class="fb-palette">
+              <button type="button" class="fb-add-pill" data-add-type="text">+ Text</button>
+              <button type="button" class="fb-add-pill" data-add-type="email">+ Email</button>
+              <button type="button" class="fb-add-pill" data-add-type="tel">+ Phone</button>
+              <button type="button" class="fb-add-pill" data-add-type="textarea">+ Textarea</button>
+              <button type="button" class="fb-add-pill" data-add-type="select">+ Dropdown</button>
+              <button type="button" class="fb-add-pill" data-add-type="date">+ Date</button>
+            </div>
           </div>
           <div id="frm-fields-list" style="display:grid; gap:8px;"></div>
         </div>
 
-        <div style="display:flex; gap:8px; align-items:center;">
+        <div style="display:flex; gap:10px; align-items:center;">
           <button type="submit" class="cms-btn cms-btn-primary">Save Form</button>
           <span id="frm-msg" style="font-weight:700; color:var(--cms-pub-fg, #15803d);"></span>
         </div>
       </form>
     </section>
 
-    <section class="cms-panel">
-      <h2 style="margin:0 0 12px; font-size:18px;">Saved Forms ({forms.length})</h2>
-      <div style="display:grid; gap:8px;">
-        {forms.length === 0 ? (
-          <p style="color:var(--cms-ink-muted); margin:0;">No forms created yet.</p>
-        ) : (
-          forms.map((f) => (
-            <div style="border:1px solid var(--cms-border); border-radius:10px; padding:10px; display:flex; justify-content:space-between; align-items:center;">
-              <div>
-                <strong>{f.title}</strong>
-                <div style="font-size:12px; color:var(--cms-ink-muted);"><code>{f.slug}</code></div>
-              </div>
-              <div style="display:flex; gap:6px;">
-                <button type="button" class="cms-btn frm-edit-btn" data-form={JSON.stringify(f)}>Edit</button>
-                <button type="button" class="cms-btn cms-btn-danger frm-del-btn" data-id={f.id}>Delete</button>
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-    </section>
-  </div>
+    <!-- RIGHT: Live Preview + Saved Forms -->
+    <div style="display:grid; gap:16px; align-content:start;">
+      <section class="cms-panel">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h2 style="margin:0; font-size:17px;">Live Form Preview</h2>
+          <span id="fb-preview-slug" class="fb-slug-badge">/api/public/forms/...</span>
+        </div>
+        <div id="fb-live-preview" class="fb-preview-box"></div>
+      </section>
 
-  <section class="cms-panel" style="margin-top:18px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-      <h2 style="margin:0; font-size:18px;">Submissions Inbox ({submissions.length})</h2>
-      <a href="/api/newsroom/submissions?format=csv" class="cms-btn">Export CSV ↓</a>
+      <section class="cms-panel">
+        <h2 style="margin:0 0 12px; font-size:17px;">Saved Forms ({forms.length})</h2>
+        <div style="display:grid; gap:8px;">
+          {forms.length === 0 ? (
+            <p style="color:var(--cms-ink-muted); margin:0;">No forms created yet.</p>
+          ) : (
+            forms.map((f) => (
+              <div class="fb-saved-card">
+                <div>
+                  <strong>{f.title}</strong>
+                  <div style="font-size:12px; color:var(--cms-ink-muted); margin-top:2px;">
+                    <code>[form slug="{f.slug}"]</code>
+                  </div>
+                </div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button
+                    type="button"
+                    class="cms-btn fb-copy-code"
+                    data-code={`[form slug="${f.slug}"]`}
+                    title="Copy shortcode to paste in any page"
+                  >Copy Code</button>
+                  <button type="button" class="cms-btn frm-edit-btn" data-form={JSON.stringify(f)}>Edit</button>
+                  <button type="button" class="cms-btn cms-btn-danger frm-del-btn" data-id={f.id}>Delete</button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </section>
     </div>
-    {submissions.length === 0 ? (
-      <p style="color:var(--cms-ink-muted); margin:0;">No submissions yet.</p>
-    ) : (
-      <div style="overflow-x:auto;">
-        <table class="cms-table" style="width:100%; border-collapse:collapse;">
-          <thead>
-            <tr>
-              <th>Form</th>
-              <th>Payload</th>
-              <th>Status</th>
-              <th>Date</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {submissions.map((s) => {
-              const payload = safeJsonParse<Record<string, any>>(s.payload_json, {});
-              return (
-                <tr>
-                  <td><strong>{s.form_title || s.form_slug || s.form_id}</strong></td>
-                  <td style="font-size:13px;">
-                    {Object.entries(payload).map(([k, v]) => (
-                      <div><strong>{k}:</strong> {String(v)}</div>
-                    ))}
-                  </td>
-                  <td>
-                    <select class="cms-select sub-status-sel" data-id={s.id} style="min-width:120px;">
-                      <option value="new" selected={s.status === 'new'}>new</option>
-                      <option value="contacted" selected={s.status === 'contacted'}>contacted</option>
-                      <option value="archived" selected={s.status === 'archived'}>archived</option>
-                    </select>
-                  </td>
-                  <td style="font-size:12px; color:var(--cms-ink-muted);">{s.created_at}</td>
-                  <td>
-                    <button type="button" class="cms-btn cms-btn-danger sub-del-btn" data-id={s.id}>Delete</button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    )}
-  </section>
+  </div>
 
   <script is:inline>
     const fieldsList = document.getElementById('frm-fields-list');
+    const previewEl = document.getElementById('fb-live-preview');
+    const previewSlugEl = document.getElementById('fb-preview-slug');
+    const fieldCountEl = document.getElementById('fb-field-count');
+    const titleEl = document.getElementById('frm-title');
+    const slugEl = document.getElementById('frm-slug');
+    const submitLabelEl = document.getElementById('frm-submit-label');
+
+    let slugManual = false;
     let fields = [
       { name: 'name', label: 'Full Name', type: 'text', required: true, placeholder: 'Your name', options: [] },
       { name: 'email', label: 'Email', type: 'email', required: true, placeholder: 'you@example.com', options: [] },
       { name: 'message', label: 'Message', type: 'textarea', required: true, placeholder: 'How can we help?', options: [] },
     ];
 
+    const TEMPLATES = {
+      contact: {
+        title: 'Contact Request',
+        slug: 'contact-request',
+        submit: 'Send Message',
+        fields: [
+          { name: 'name', label: 'Full Name', type: 'text', required: true, placeholder: 'Your name', options: [] },
+          { name: 'email', label: 'Email Address', type: 'email', required: true, placeholder: 'you@example.com', options: [] },
+          { name: 'phone', label: 'Phone Number', type: 'tel', required: true, placeholder: '+91 98XXXXXXXX', options: [] },
+          { name: 'message', label: 'Message', type: 'textarea', required: true, placeholder: 'How can we help?', options: [] },
+        ],
+      },
+      quote: {
+        title: 'Project Quote',
+        slug: 'project-quote',
+        submit: 'Request Quote',
+        fields: [
+          { name: 'name', label: 'Your Name', type: 'text', required: true, placeholder: 'Full name', options: [] },
+          { name: 'email', label: 'Work Email', type: 'email', required: true, placeholder: 'name@company.com', options: [] },
+          { name: 'service', label: 'Service Needed', type: 'select', required: true, placeholder: '', options: ['Web Development', 'App Development', 'UI/UX Design', 'Digital Marketing'] },
+          { name: 'details', label: 'Project Details', type: 'textarea', required: false, placeholder: 'Timeline and goals...', options: [] },
+        ],
+      },
+      newsletter: {
+        title: 'Newsletter Signup',
+        slug: 'newsletter-signup',
+        submit: 'Subscribe',
+        fields: [
+          { name: 'email', label: 'Email Address', type: 'email', required: true, placeholder: 'Enter your email', options: [] },
+        ],
+      },
+    };
+
+    function toKey(str) {
+      return String(str || '')
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '') || 'field';
+    }
+
+    function toSlug(str) {
+      return String(str || '')
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+    }
+
+    function esc(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    }
+
+    function renderPreview() {
+      const formTitle = titleEl?.value?.trim() || 'Untitled Form';
+      const formSlug = slugEl?.value?.trim() || 'form-slug';
+      const submitTxt = submitLabelEl?.value?.trim() || 'Submit';
+      if (previewSlugEl) previewSlugEl.textContent = `[form slug="${formSlug}"]`;
+      if (fieldCountEl) fieldCountEl.textContent = String(fields.length);
+
+      if (!previewEl) return;
+      const fieldsHtml = fields
+        .map((f) => {
+          const req = f.required ? ' <span style="color:#dc2626;">*</span>' : '';
+          if (f.type === 'textarea') {
+            return `<div class="fb-pv-field"><label>${esc(f.label)}${req}</label><textarea rows="3" placeholder="${esc(f.placeholder)}" disabled></textarea></div>`;
+          }
+          if (f.type === 'select') {
+            const opts = (f.options || []).map((o) => `<option>${esc(o)}</option>`).join('');
+            return `<div class="fb-pv-field"><label>${esc(f.label)}${req}</label><select disabled><option>Select...</option>${opts}</select></div>`;
+          }
+          return `<div class="fb-pv-field"><label>${esc(f.label)}${req}</label><input type="${esc(f.type || 'text')}" placeholder="${esc(f.placeholder)}" disabled /></div>`;
+        })
+        .join('');
+
+      previewEl.innerHTML = `
+        <h3 style="margin:0 0 12px;font-size:18px;">${esc(formTitle)}</h3>
+        <div style="display:grid;gap:10px;">
+          ${fieldsHtml || '<p style="color:var(--cms-ink-muted);font-size:13px;">Add fields on the left to preview.</p>'}
+          <button type="button" class="fb-pv-btn" disabled>${esc(submitTxt)}</button>
+        </div>
+      `;
+    }
+
     function renderFields() {
       fieldsList.innerHTML = fields
         .map(
           (f, idx) => `
-          <div style="border:1px solid var(--cms-border); border-radius:8px; padding:8px; display:grid; gap:6px;">
-            <div style="display:grid; grid-template-columns:1fr 1fr 110px auto; gap:6px;">
-              <input class="cms-input" placeholder="Label" value="${f.label || ''}" data-f="${idx}:label" />
-              <input class="cms-input" placeholder="key_name" value="${f.name || ''}" data-f="${idx}:name" />
+          <div class="fb-field-card">
+            <div class="fb-field-top">
+              <span class="fb-field-num">#${idx + 1}</span>
+              <input class="cms-input" placeholder="Field Label" value="${esc(f.label)}" data-f="${idx}:label" />
               <select class="cms-select" data-f="${idx}:type">
                 ${['text', 'email', 'tel', 'select', 'textarea', 'date']
                   .map((tp) => `<option value="${tp}" ${f.type === tp ? 'selected' : ''}>${tp}</option>`)
                   .join('')}
               </select>
-              <button type="button" class="cms-btn cms-btn-danger" data-rm-f="${idx}">✕</button>
+              <div class="fb-field-actions">
+                <button type="button" class="cms-btn fb-mini-btn" data-mv-f="${idx}:-1" title="Move Up">↑</button>
+                <button type="button" class="cms-btn fb-mini-btn" data-mv-f="${idx}:1" title="Move Down">↓</button>
+                <button type="button" class="cms-btn fb-mini-btn" data-dup-f="${idx}" title="Duplicate">Copy</button>
+                <button type="button" class="cms-btn cms-btn-danger fb-mini-btn" data-rm-f="${idx}" title="Remove">✕</button>
+              </div>
             </div>
-            <div style="display:flex; gap:8px; align-items:center;">
-              <label style="font-size:12px;"><input type="checkbox" data-f="${idx}:required" ${f.required ? 'checked' : ''} /> Required</label>
-              <input class="cms-input" style="flex:1;" placeholder="Placeholder (or comma options for select)" value="${f.type === 'select' ? (f.options || []).join(', ') : f.placeholder || ''}" data-f="${idx}:extra" />
+            <div class="fb-field-bottom">
+              <label style="font-size:12px; display:inline-flex; align-items:center; gap:5px; white-space:nowrap;">
+                <input type="checkbox" data-f="${idx}:required" ${f.required ? 'checked' : ''} /> Required
+              </label>
+              <input class="cms-input" style="flex:1; min-width:140px;" placeholder="${f.type === 'select' ? 'Comma options: Option A, Option B' : 'Placeholder text'}" value="${esc(f.type === 'select' ? (f.options || []).join(', ') : f.placeholder || '')}" data-f="${idx}:extra" />
+              <input class="cms-input" style="width:130px; font-family:monospace; font-size:12px;" placeholder="key_name" value="${esc(f.name)}" data-f="${idx}:name" title="Internal field key" />
             </div>
           </div>`
         )
         .join('');
+      renderPreview();
     }
+
+    titleEl?.addEventListener('input', () => {
+      if (!slugManual && !document.getElementById('frm-id').value) {
+        slugEl.value = toSlug(titleEl.value);
+      }
+      renderPreview();
+    });
+    slugEl?.addEventListener('input', () => {
+      slugManual = Boolean(slugEl.value.trim());
+      renderPreview();
+    });
+    submitLabelEl?.addEventListener('input', renderPreview);
 
     fieldsList.addEventListener('input', (e) => {
       const attr = e.target.getAttribute('data-f');
       if (!attr) return;
       const [idxStr, key] = attr.split(':');
       const idx = Number(idxStr);
-      if (key === 'required') fields[idx].required = e.target.checked;
-      else if (key === 'extra') {
+      if (key === 'required') {
+        fields[idx].required = e.target.checked;
+      } else if (key === 'extra') {
         if (fields[idx].type === 'select') {
           fields[idx].options = e.target.value.split(',').map((s) => s.trim()).filter(Boolean);
         } else {
           fields[idx].placeholder = e.target.value;
         }
+      } else if (key === 'label') {
+        const prevAuto = toKey(fields[idx].label);
+        fields[idx].label = e.target.value;
+        if (!fields[idx].name || fields[idx].name === prevAuto || fields[idx].name.startsWith('field_')) {
+          fields[idx].name = toKey(e.target.value);
+          const nameInput = fieldsList.querySelector(`[data-f="${idx}:name"]`);
+          if (nameInput) nameInput.value = fields[idx].name;
+        }
       } else {
         fields[idx][key] = e.target.value;
-        if (key === 'type') renderFields();
+        if (key === 'type') {
+          renderFields();
+          return;
+        }
       }
+      renderPreview();
     });
 
     fieldsList.addEventListener('click', (e) => {
-      const rm = e.target.getAttribute('data-rm-f');
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const rm = btn.getAttribute('data-rm-f');
+      const dup = btn.getAttribute('data-dup-f');
+      const mv = btn.getAttribute('data-mv-f');
       if (rm !== null) {
         fields.splice(Number(rm), 1);
         renderFields();
+      } else if (dup !== null) {
+        const i = Number(dup);
+        const clone = JSON.parse(JSON.stringify(fields[i]));
+        clone.name = `${clone.name}_copy`;
+        fields.splice(i + 1, 0, clone);
+        renderFields();
+      } else if (mv !== null) {
+        const [iStr, dirStr] = mv.split(':');
+        const i = Number(iStr);
+        const target = i + Number(dirStr);
+        if (target >= 0 && target < fields.length) {
+          const tmp = fields[i];
+          fields[i] = fields[target];
+          fields[target] = tmp;
+          renderFields();
+        }
       }
     });
 
-    document.getElementById('frm-add-field')?.addEventListener('click', () => {
-      fields.push({ name: `field_${fields.length + 1}`, label: 'New Field', type: 'text', required: false, placeholder: '', options: [] });
-      renderFields();
+    document.querySelectorAll('[data-add-type]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tp = btn.getAttribute('data-add-type') || 'text';
+        const labels = { text: 'Text Field', email: 'Email Address', tel: 'Phone Number', textarea: 'Message', select: 'Select Option', date: 'Preferred Date' };
+        const lbl = labels[tp] || 'New Field';
+        fields.push({
+          name: toKey(`${lbl}_${fields.length + 1}`),
+          label: lbl,
+          type: tp,
+          required: false,
+          placeholder: '',
+          options: tp === 'select' ? ['Option 1', 'Option 2'] : [],
+        });
+        renderFields();
+      });
+    });
+
+    document.querySelectorAll('[data-tpl]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tpl = TEMPLATES[btn.getAttribute('data-tpl')];
+        if (!tpl) return;
+        document.getElementById('frm-id').value = '';
+        titleEl.value = tpl.title;
+        slugEl.value = tpl.slug;
+        submitLabelEl.value = tpl.submit;
+        slugManual = false;
+        fields = JSON.parse(JSON.stringify(tpl.fields));
+        renderFields();
+      });
+    });
+
+    document.querySelectorAll('.fb-copy-code').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const code = btn.getAttribute('data-code') || '';
+        try {
+          await navigator.clipboard.writeText(code);
+          const orig = btn.textContent;
+          btn.textContent = 'Copied!';
+          setTimeout(() => { btn.textContent = orig; }, 1400);
+        } catch {
+          prompt('Copy shortcode:', code);
+        }
+      });
     });
 
     document.getElementById('frm-reset')?.addEventListener('click', () => {
       document.getElementById('frm-id').value = '';
-      document.getElementById('frm-title').value = '';
-      document.getElementById('frm-slug').value = '';
-      document.getElementById('frm-submit-label').value = 'Submit';
+      titleEl.value = '';
+      slugEl.value = '';
+      slugManual = false;
+      submitLabelEl.value = 'Submit';
       document.getElementById('frm-webhook').value = '';
       document.getElementById('frm-success').value = 'Thank you! Your submission has been received.';
       document.getElementById('frm-honeypot').checked = true;
@@ -231,9 +416,10 @@ try {
       btn.addEventListener('click', () => {
         const f = JSON.parse(btn.getAttribute('data-form') || '{}');
         document.getElementById('frm-id').value = f.id || '';
-        document.getElementById('frm-title').value = f.title || '';
-        document.getElementById('frm-slug').value = f.slug || '';
-        document.getElementById('frm-submit-label').value = f.submit_label || 'Submit';
+        titleEl.value = f.title || '';
+        slugEl.value = f.slug || '';
+        slugManual = true;
+        submitLabelEl.value = f.submit_label || 'Submit';
         document.getElementById('frm-webhook').value = f.webhook_url || '';
         document.getElementById('frm-success').value = f.success_message || '';
         try {
@@ -266,9 +452,9 @@ try {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: document.getElementById('frm-id').value,
-          title: document.getElementById('frm-title').value,
-          slug: document.getElementById('frm-slug').value,
-          submit_label: document.getElementById('frm-submit-label').value,
+          title: titleEl.value,
+          slug: slugEl.value,
+          submit_label: submitLabelEl.value,
           webhook_url: document.getElementById('frm-webhook').value,
           success_message: document.getElementById('frm-success').value,
           honeypot: document.getElementById('frm-honeypot').checked,
@@ -280,28 +466,163 @@ try {
       else msg.textContent = data.error || 'Error';
     });
 
-    document.querySelectorAll('.sub-status-sel').forEach((sel) => {
-      sel.addEventListener('change', async () => {
-        await fetch('/api/newsroom/submissions', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: sel.getAttribute('data-id'), status: sel.value }),
-        });
-      });
-    });
-
-    document.querySelectorAll('.sub-del-btn').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        if (!confirm('Delete submission?')) return;
-        await fetch('/api/newsroom/submissions', {
-          method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: btn.getAttribute('data-id') }),
-        });
-        window.location.reload();
-      });
-    });
-
     renderFields();
   </script>
+
+  <style>
+    .fb-layout {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 18px;
+      align-items: start;
+    }
+    .fb-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .fb-templates {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 14px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--cms-bg-subtle, #f8fafc);
+      border: 1px solid var(--cms-border);
+    }
+    .fb-mini-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--cms-ink-muted);
+    }
+    .fb-chip,
+    .fb-add-pill {
+      border: 1px solid var(--cms-border);
+      background: #fff;
+      color: #0f172a;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .fb-chip:hover,
+    .fb-add-pill:hover {
+      border-color: #1d4ed8;
+      color: #1d4ed8;
+    }
+    .fb-palette {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .fb-field-card {
+      border: 1px solid var(--cms-border);
+      border-radius: 10px;
+      padding: 10px;
+      display: grid;
+      gap: 8px;
+      background: #fff;
+    }
+    .fb-field-top {
+      display: grid;
+      grid-template-columns: auto 1fr 110px auto;
+      gap: 6px;
+      align-items: center;
+    }
+    .fb-field-num {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--cms-ink-muted);
+      min-width: 24px;
+    }
+    .fb-field-actions {
+      display: flex;
+      gap: 4px;
+    }
+    .fb-mini-btn {
+      padding: 4px 7px !important;
+      font-size: 12px !important;
+    }
+    .fb-field-bottom {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .fb-slug-badge {
+      font-family: monospace;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--cms-bg-subtle, #f1f5f9);
+      color: #334155;
+    }
+    .fb-preview-box {
+      border: 1px dashed var(--cms-border);
+      border-radius: 12px;
+      padding: 16px;
+      background: var(--cms-bg-subtle, #f8fafc);
+    }
+    :global(.fb-pv-field label) {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    :global(.fb-pv-field input),
+    :global(.fb-pv-field textarea),
+    :global(.fb-pv-field select) {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      background: #fff;
+      font-size: 13px;
+    }
+    :global(.fb-pv-btn) {
+      padding: 9px 16px;
+      border: 0;
+      border-radius: 999px;
+      background: #0f172a;
+      color: #fff;
+      font-weight: 600;
+      font-size: 13px;
+      justify-self: start;
+    }
+    .fb-saved-card {
+      border: 1px solid var(--cms-border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .fb-payload-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .fb-payload-pill {
+      font-size: 12px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--cms-bg-subtle, #f1f5f9);
+      border: 1px solid var(--cms-border);
+    }
+    @media (max-width: 1024px) {
+      .fb-layout {
+        grid-template-columns: 1fr;
+      }
+      .fb-field-top {
+        grid-template-columns: auto 1fr;
+      }
+    }
+  </style>
 </NewsroomLayout>

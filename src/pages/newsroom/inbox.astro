@@ -1,0 +1,168 @@
+---
+import NewsroomLayout from '../../layouts/NewsroomLayout.astro';
+import { env } from 'cloudflare:workers';
+import { isModuleEnabled } from '../../config/cms.config';
+import { requireNewsroomAuth } from '../../lib/newsroomAuth';
+import { safeJsonParse } from '../../lib/headlessCms';
+import { ADMIN_BASE_PATH } from '../../lib/adminBase';
+
+if (!isModuleEnabled('forms')) return new Response(null, { status: 404 });
+
+const auth = await requireNewsroomAuth(Astro.request, ['admin', 'editor']);
+if (!auth) return Astro.redirect(`/sign-in?next=${encodeURIComponent(`${ADMIN_BASE_PATH}/inbox`)}`);
+if (auth.forbidden) return Astro.redirect(ADMIN_BASE_PATH);
+
+const db = (env as any).DB;
+let forms: any[] = [];
+let submissions: any[] = [];
+
+try {
+  const [fRes, sRes] = await Promise.all([
+    db.prepare(`SELECT id, slug, title FROM cms_forms ORDER BY title ASC`).all(),
+    db
+      .prepare(
+        `SELECT s.id, s.form_id, f.title AS form_title, f.slug AS form_slug, s.payload_json, s.source_url, s.status, s.created_at
+         FROM cms_form_submissions s
+         LEFT JOIN cms_forms f ON f.id = s.form_id
+         ORDER BY s.created_at DESC
+         LIMIT 200`
+      )
+      .all(),
+  ]);
+  forms = fRes?.results || [];
+  submissions = sRes?.results || [];
+} catch {}
+
+const newCount = submissions.filter((s) => s.status === 'new').length;
+---
+
+<NewsroomLayout title="Submissions Inbox" activeNav="inbox">
+  <section class="cms-panel">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+      <div>
+        <h2 style="margin:0; font-size:19px;">Submissions Inbox ({submissions.length})</h2>
+        <p style="margin:3px 0 0; font-size:13px; color:var(--cms-ink-subtle);">
+          {newCount} new lead{newCount === 1 ? '' : 's'} awaiting follow-up.
+        </p>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <select id="sub-filter-form" class="cms-select" style="min-width:160px;">
+          <option value="">All Forms</option>
+          {forms.map((f) => (
+            <option value={f.slug}>{f.title}</option>
+          ))}
+        </select>
+        <input id="sub-search" type="search" class="cms-input" placeholder="Search leads..." style="min-width:190px;" />
+        <a href="/api/newsroom/submissions?format=csv" class="cms-btn">Export CSV ↓</a>
+        <a href={`${ADMIN_BASE_PATH}/forms`} class="cms-btn cms-btn-primary">Form Builder →</a>
+      </div>
+    </div>
+
+    {submissions.length === 0 ? (
+      <div style="padding:36px 20px; text-align:center; color:var(--cms-ink-subtle);">
+        No form submissions yet.
+      </div>
+    ) : (
+      <div style="overflow-x:auto;">
+        <table class="cms-table" style="width:100%; border-collapse:collapse;">
+          <thead>
+            <tr>
+              <th>Form</th>
+              <th>Submission Details</th>
+              <th>Status</th>
+              <th>Date</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="sub-tbody">
+            {submissions.map((s) => {
+              const payload = safeJsonParse<Record<string, any>>(s.payload_json, {});
+              const formSlug = String(s.form_slug || '');
+              const searchHay = `${s.form_title || ''} ${formSlug} ${JSON.stringify(payload)}`.toLowerCase();
+              return (
+                <tr class="sub-row" data-form-slug={formSlug} data-search={searchHay}>
+                  <td><strong>{s.form_title || formSlug || s.form_id}</strong></td>
+                  <td>
+                    <div class="inbox-pills">
+                      {Object.entries(payload)
+                        .filter(([k]) => !k.startsWith('_'))
+                        .map(([k, v]) => (
+                          <span class="inbox-pill">
+                            <strong>{k}:</strong> {String(v)}
+                          </span>
+                        ))}
+                    </div>
+                  </td>
+                  <td>
+                    <select class="cms-select sub-status-sel" data-id={s.id} style="min-width:120px;">
+                      <option value="new" selected={s.status === 'new'}>new</option>
+                      <option value="contacted" selected={s.status === 'contacted'}>contacted</option>
+                      <option value="archived" selected={s.status === 'archived'}>archived</option>
+                    </select>
+                  </td>
+                  <td style="font-size:12px; color:var(--cms-ink-muted); white-space:nowrap;">{s.created_at}</td>
+                  <td>
+                    <button type="button" class="cms-btn cms-btn-danger sub-del-btn" data-id={s.id}>Delete</button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+
+  <script is:inline>
+    const subFilter = document.getElementById('sub-filter-form');
+    const subSearch = document.getElementById('sub-search');
+    function filterSubmissions() {
+      const slugVal = subFilter?.value || '';
+      const q = (subSearch?.value || '').trim().toLowerCase();
+      document.querySelectorAll('.sub-row').forEach((row) => {
+        const matchSlug = !slugVal || row.getAttribute('data-form-slug') === slugVal;
+        const matchQ = !q || (row.getAttribute('data-search') || '').includes(q);
+        row.style.display = matchSlug && matchQ ? '' : 'none';
+      });
+    }
+    subFilter?.addEventListener('change', filterSubmissions);
+    subSearch?.addEventListener('input', filterSubmissions);
+
+    document.querySelectorAll('.sub-status-sel').forEach((sel) => {
+      sel.addEventListener('change', async () => {
+        await fetch('/api/newsroom/submissions', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: sel.getAttribute('data-id'), status: sel.value }),
+        });
+      });
+    });
+
+    document.querySelectorAll('.sub-del-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Delete submission?')) return;
+        await fetch('/api/newsroom/submissions', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: btn.getAttribute('data-id') }),
+        });
+        window.location.reload();
+      });
+    });
+  </script>
+
+  <style>
+    .inbox-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .inbox-pill {
+      font-size: 12px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--cms-surface-subtle, #f1f5f9);
+      border: 1px solid var(--cms-border);
+    }
+  </style>
+</NewsroomLayout>
